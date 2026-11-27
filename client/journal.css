@@ -53,7 +53,11 @@
 .ld-dateline h2 { font: 500 clamp(1.5rem, 3.7vw, 3.6rem)/1.15 Georgia,"Songti SC",SimSun,serif; letter-spacing: -.04em }
 .ld-dateline > div { display: flex; gap: .55rem; margin-top: .4rem; letter-spacing: .08em }
 .ld-writing { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain }
-.ld-prose { background: repeating-linear-gradient(to bottom,transparent 0 calc(2em - 1px),light-dark(#e9dce2, #433a48) calc(2em - 1px) 2em); font: 400 clamp(.92rem,1.4vw,1.1rem)/2 Georgia,"Songti SC",SimSun,serif }
+.ld-prose {
+    font: 400 clamp(.92rem,1.4vw,1.1rem)/2 Georgia,"Songti SC",SimSun,serif;
+    background: repeating-linear-gradient(to bottom,transparent 0 calc(2em - 1px),light-dark(#e9dce2, #433a48) calc(2em - 1px) 2em);
+    background-attachment: local;
+}
 .ld-prose p, .ld-notes p { white-space: pre-wrap; overflow-wrap: anywhere }
 .ld-colophon { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem; min-height: 2.25rem; margin-top: .55rem; border-top: 1px solid var(--line); padding-top: .45rem }
 .ld-colophon [data-slot="badge"] { background: light-dark(#f1e4ef, #483b4d); color: light-dark(#74546d, #e1c7da) }
