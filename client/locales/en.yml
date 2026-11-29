@@ -1,3 +1,4 @@
+title: LivingDiary
 tab.journal: Diary
 tab.settings: Plugin settings
 tab.guide: User guide
@@ -29,8 +30,7 @@ status.failed: Failed to publish to Qzone
 
 settings.noEntry: Could not find the configuration for this LivingDiary instance.
 settings.noSchema: This plugin instance has no settings form.
-settings.scope: These settings apply to this LivingDiary instance.
-settings.save: Save settings
+settings.save: Save changes
 settings.discard: Discard changes
 settings.saved: Plugin settings saved
 

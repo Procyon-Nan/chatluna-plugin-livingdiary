@@ -1,19 +1,21 @@
 import * as React from 'react'
-import { Alert, Button, Skeleton } from '@chatluna/ui-kit'
+import { createPortal } from 'react-dom'
+import { Alert, Button, ButtonLabel, Skeleton } from '@chatluna/ui-kit'
+import { SaveIcon, Undo2Icon } from 'lucide-react'
 import { toast, useAction, useLive, useLocale, useTranslate } from '@chatluna/ui-client/client'
 import { deepEqual, SchemaForm, useFormValidation } from '@chatluna/ui-schema-form/client'
 import type { PluginDocument } from '@chatluna/runtime-webui'
 
-export function Settings() {
+export function Settings({ actions }: { actions: HTMLDivElement | null }) {
     const t = useTranslate('livingdiary')
     const entry = useLive('livingdiary.settingsEntry')
     if (entry.error) return <Alert variant="destructive">{entry.error}</Alert>
-    if (entry.data) return <InstanceForm key={entry.data.id} id={entry.data.id} />
+    if (entry.data) return <InstanceForm key={entry.data.id} id={entry.data.id} actions={actions} />
     if (entry.status === 'ready') return <Alert>{t('settings.noEntry')}</Alert>
     return <Skeleton className="h-32 w-full" />
 }
 
-function InstanceForm({ id }: { id: string }) {
+function InstanceForm({ id, actions }: { id: string; actions: HTMLDivElement | null }) {
     const t = useTranslate('livingdiary')
     const { active: locale } = useLocale()
     const runtime = useLive('plugins.runtime', { id, locale })
@@ -44,18 +46,19 @@ function InstanceForm({ id }: { id: string }) {
         if (draft && validation.attempt()) void save({ id, config: draft.values, revision: draft.base.revision })
     }
     return (
-        <section className="mx-auto w-full max-w-3xl space-y-4">
-            <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 bg-background py-2">
-                <p className="text-sm text-muted-foreground">{t('settings.scope')}</p>
-                <div className="flex gap-2">
-                    <Button variant="outline" disabled={!draft || save.pending} onClick={discard}>{t('settings.discard')}</Button>
-                    <Button disabled={!draft || save.pending || save.offline} onClick={submit}>{t('settings.save')}</Button>
-                </div>
-            </div>
-            <fieldset disabled={save.pending} className="min-w-0">
+        <>
+            {actions && createPortal(<>
+                <Button size="sm" variant="outline" disabled={!draft || save.pending} onClick={discard} title={t('settings.discard')}>
+                    <Undo2Icon className="sm:hidden" /><ButtonLabel>{t('settings.discard')}</ButtonLabel>
+                </Button>
+                <Button size="sm" disabled={!draft || save.pending || save.offline} onClick={submit} title={t('settings.save')}>
+                    <SaveIcon className="sm:hidden" /><ButtonLabel>{t('settings.save')}</ButtonLabel>
+                </Button>
+            </>, actions)}
+            <fieldset disabled={save.pending} className="mx-auto w-full min-w-0 max-w-3xl">
                 <SchemaForm schema={runtime.data.schema} formId={`plugin:${id}`} initial={base.values}
                     value={draft?.values ?? base.values} credentials={base.credentials} validation={validation} onChange={change} />
             </fieldset>
-        </section>
+        </>
     )
 }

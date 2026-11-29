@@ -1,3 +1,4 @@
+title: 日记册
 tab.journal: 日记
 tab.settings: 插件配置
 tab.guide: 插件使用指南
@@ -29,8 +30,7 @@ status.failed: 发布到 QQ 空间失败
 
 settings.noEntry: 找不到当前 LivingDiary 实例的配置。
 settings.noSchema: 这个插件实例没有提供配置表单。
-settings.scope: 这里修改的是当前 LivingDiary 实例的设置。
-settings.save: 保存设置
+settings.save: 保存更改
 settings.discard: 放弃更改
 settings.saved: 插件配置已保存
 
