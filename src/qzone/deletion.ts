@@ -20,7 +20,7 @@ export async function deletePosts(qzone: DeletionService, { id, recent }: Delete
             signal.throwIfAborted()
             const page = await qzone.listFeedPage({ scope: 'self', limit: recent - posts.size, cursor: cursor ?? undefined, signal })
             for (const post of page.items) {
-                posts.set(post.id, post)
+                posts.set(post.key, post)
                 if (posts.size === recent) break
             }
             cursor = page.nextCursor

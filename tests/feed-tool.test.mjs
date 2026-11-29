@@ -22,11 +22,11 @@ async function setup(t, listFeedPage, services = {}) {
 }
 
 test('动态工具保留好友流顺序、完整配文和动态引用，同一范围可继续翻页', async t => {
-    const post = { id: 'a', authorId: '456', author: { nickname: '甲' }, content: '第一行\n第二行',
+    const post = { key: 'first', id: 'a', authorId: '456', author: { nickname: '甲' }, content: '第一行\n第二行',
         createdAt: '2026-11-24T00:00:00Z', likeCount: 3, commentCount: 1,
         media: [{ kind: 'image' }, { kind: 'video' }, { kind: 'image' }] }
     const card = { title: '音乐', summary: '试听', url: 'https://example.com/song' }
-    const shared = { ...post, id: 'b', content: '', createdAt: '2026-11-25T00:00:00Z', media: [], share: { ...card, previewUrl: 'cover' } }
+    const shared = { ...post, key: 'second', content: '', createdAt: '2026-11-25T00:00:00Z', media: [], share: { ...card, previewUrl: 'cover' } }
     const queries = []
     const run = await setup(t, async ({ signal, ...query }) => {
         assert.ok(signal instanceof AbortSignal)
@@ -35,13 +35,13 @@ test('动态工具保留好友流顺序、完整配文和动态引用，同一�
     })
     const first = await run({ scope: 'friends' })
     assert.equal(first.ok, true, JSON.stringify(first.error))
-    const summary = { id: 'a', authorId: '456', nickname: '甲', createdAt: post.createdAt, content: post.content,
+    const summary = { key: 'first', id: 'a', authorId: '456', nickname: '甲', createdAt: post.createdAt, content: post.content,
         likeCount: 3, commentCount: 1, mediaCounts: { image: 2, video: 1, audio: 0, file: 0 } }
     const [firstPost, secondPost] = first.value.items
     assert.deepEqual(firstPost.media.map(m => m.kind), ['image', 'video', 'image'])
     assert.deepEqual(firstPost, { ...summary, media: firstPost.media })
     assert.equal(typeof secondPost.share.coverRef, 'string')
-    assert.deepEqual(secondPost, { ...summary, id: 'b', createdAt: shared.createdAt, content: '', media: [],
+    assert.deepEqual(secondPost, { ...summary, key: 'second', createdAt: shared.createdAt, content: '', media: [],
         mediaCounts: { ...summary.mediaCounts, image: 0, video: 0 }, share: { ...card, coverRef: secondPost.share.coverRef } })
     assert.deepEqual((await run({ scope: 'friends', cursor: first.value.nextCursor })).value, { items: [], nextCursor: null })
     for (const args of [{ scope: 'self', limit: 1 }, { userId: '456', limit: 10 }]) assert.equal((await run(args)).ok, true)

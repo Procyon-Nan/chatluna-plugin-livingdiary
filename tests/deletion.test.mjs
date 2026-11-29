@@ -109,7 +109,32 @@ test('指令与工具使用 SDK 核验作者、真实时间和删除回执，只
     assert.equal(writes.length, 3)
 })
 
-const makePost = id => ({ id, authorId: '10001', createdAt: null, content: '', media: [{ kind: 'image' }, { kind: 'image' }] })
+test('相同动态 ID 的上传批次分开选取；仅传歧义 ID 时展示 SDK 错误且不发起删除', async t => {
+    const rows = ['first', 'second'].map((batch, index) => ({
+        comm: { appid: 4, time: 1700000000 - index * 60 }, id: { cellid: 'album', subid: batch },
+        userinfo: { user: { uin: 10001 } }, operation: { busi_param: { 1: 'photo', 20: 'album' } }
+    }))
+    const data = JSON.stringify([null, { data: { vFeeds: rows } }])
+    const requests = []
+    const manager = new QzoneManager({
+        acquire: async () => ({ accountId: '10001', cookies: 'p_skey=test; uin=o10001' }),
+        createClient: session => new QzoneClient({ session, fetch: async url => {
+            requests.push(new URL(url).pathname)
+            return new Response(`<script>window.shine0callback=function(){return "ab"};var FrontPage={data:${data}};</script>`)
+        } }), logger: {}, rebind: {}
+    })
+    t.after(() => manager.close())
+    const { items } = await manager.listFeedPage({ scope: 'self', limit: 2 })
+    const api = await entrypoints(t, manager)
+    assert.match(await api.tool({ id: 'album' }), /动态 ID 对应多个上传批次/)
+    assert.deepEqual(requests, ['/mqzone/profile'])
+    const writes = t.mock.method(manager, 'deleteOwnPost', async () => ({ outcome: 'verified' }))
+    await api.tool({ recent: 2 })
+    assert.equal(writes.mock.callCount(), 2)
+    assert.deepEqual(writes.mock.calls.map(call => call.arguments[0]), items)
+})
+
+const makePost = id => ({ key: id, id, authorId: '10001', createdAt: null, content: '', media: [{ kind: 'image' }, { kind: 'image' }] })
 
 function inbound() {
     let next = Promise.withResolvers()

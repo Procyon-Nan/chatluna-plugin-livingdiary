@@ -4,7 +4,6 @@ import type {
     CommentMutationResult,
     CommentOptions,
     FeedPage,
-    GetPostOptions,
     QzonePost,
     QzoneComment,
     ReplyOptions
@@ -26,7 +25,6 @@ import {
     isCommentInBotThread,
     isPostAfterWatermark,
     type PendingTrigger,
-    postKey,
     removeMonitoredPost,
     sortPendingTriggers,
     trimMonitoredPosts
@@ -39,7 +37,7 @@ import {
     type InteractionReport,
     type InteractionRoundStats
 } from './report.js'
-import { QzoneWriteAuthError, type PostSnapshot } from '../qzone/manager.js'
+import { type QzoneManager, QzoneWriteAuthError } from '../qzone/manager.js'
 import type { Logger } from 'cordis'
 
 const FEED_PAGE_LIMIT = 6
@@ -55,7 +53,7 @@ export interface AutoInteractionDeps {
         readonly cursor?: string
         readonly signal?: AbortSignal
     }) => Promise<FeedPage>
-    readonly getPost: (request: GetPostOptions) => Promise<PostSnapshot>
+    readonly getPost: QzoneManager['getPost']
     readonly comment: (
         request: CommentOptions
     ) => Promise<CommentMutationResult>
@@ -227,7 +225,7 @@ export class AutoInteractionRuntime {
                         if (!endpoint?.startsWith('post.detail.') && endpoint !== 'post.comments.album') throw error
                         this.#deps.logger.warn(`错误：${readFailure(step, error, postId)}`)
                     }
-                    next.monitoredPosts.set(monitored.key, monitored)
+                    next.monitoredPosts.set(post.key, monitored)
                 }
                 postId = undefined
             }
@@ -283,28 +281,27 @@ export class AutoInteractionRuntime {
     }
 
     async #readLatestSelfPosts(limit: number): Promise<readonly QzonePost[]> {
-        const posts: QzonePost[] = []
+        const posts = new Map<string, QzonePost>()
         let cursor: string | undefined
-        for (let pageIndex = 0; pageIndex < FEED_PAGE_LIMIT && posts.length < limit; pageIndex++) {
+        for (let pageIndex = 0; pageIndex < FEED_PAGE_LIMIT && posts.size < limit; pageIndex++) {
             const page = await this.#deps.listFeedPage({
                 scope: 'self',
-                limit: Math.min(FEED_PAGE_SIZE, limit - posts.length),
+                limit: Math.min(FEED_PAGE_SIZE, limit - posts.size),
                 ...(cursor ? { cursor } : {}),
                 signal: this.#controller.signal
             })
             for (const post of page.items) {
-                if (!posts.some((item) => postKey(item) === postKey(post))) {
-                    posts.push(post)
-                }
+                posts.set(post.key, post)
+                if (posts.size === limit) break
             }
             if (!page.nextCursor) break
             cursor = page.nextCursor
         }
-        return posts.slice(0, limit)
+        return [...posts.values()]
     }
 
     /** 列表与详情之间动态可被删除；其他读取错误由当前轮次处理。 */
-    async #readListedPost(post: QzonePost): Promise<PostSnapshot | null> {
+    async #readListedPost(post: QzonePost): Promise<QzonePost | null> {
         try {
             return await this.#deps.getPost({ post, signal: this.#controller.signal })
         } catch (error) {
@@ -317,18 +314,18 @@ export class AutoInteractionRuntime {
         stats: RoundStats
     ): Promise<void> {
         if (this.#options.monitorLimit === 0 || !this.#botId) return
-        for (const monitored of [...this.state.monitoredPosts.values()]) {
+        for (const [key, monitored] of this.state.monitoredPosts) {
             try {
                 const snapshot = await this.#deps.getPost({
                     post: monitored.post,
                     signal: this.#controller.signal
                 })
                 if (this.stopped) return
-                this.#collectComments(monitored, snapshot, stats)
+                this.#collectComments(key, monitored, snapshot, stats)
             } catch (error) {
                 if (this.stopped) return
                 if (error instanceof QzoneNotFoundError) {
-                    removeMonitoredPost(this.state, monitored.key)
+                    removeMonitoredPost(this.state, key)
                     if (this.#options.debug) this.#deps.logger.info('事件：目标动态不存在，已停止跟踪')
                     continue
                 }
@@ -347,12 +344,13 @@ export class AutoInteractionRuntime {
         const baselineAt =
             this.state.baselineCompletedAt ?? Number.MAX_SAFE_INTEGER
         for (const post of posts) {
-            const key = postKey(post)
+            const key = post.key
             if (this.state.monitoredPosts.has(key) || (this.#selfWatermark && !isPostAfterWatermark(post, this.#selfWatermark))) continue
             if (postTimestamp(post, 0) <= baselineAt) continue
             const snapshot = await this.#readListedPost(post)
             if (this.stopped) return
             if (!snapshot) continue
+            if (this.#monitorsDetail(snapshot.key)) continue
             const monitored = createMonitoredPost(
                 post,
                 'self',
@@ -360,7 +358,7 @@ export class AutoInteractionRuntime {
                 true
             )
             this.state.monitoredPosts.set(key, monitored)
-            this.#collectComments(monitored, snapshot, stats)
+            this.#collectComments(key, monitored, snapshot, stats)
         }
         if (this.#selfWatermark) this.#selfWatermark = advanceFeedWatermark(this.#selfWatermark, posts)
     }
@@ -399,7 +397,7 @@ export class AutoInteractionRuntime {
                 ) {
                     continue
                 }
-                const key = postKey(post)
+                const key = post.key
                 if (this.#friendScanKeys.has(key)) continue
                 this.#friendScanKeys.add(key)
                 if (
@@ -450,39 +448,54 @@ export class AutoInteractionRuntime {
             if (this.stopped) return
             if (stats.writeAttempts >= this.#options.maxWritesPerRound) return
             if (!this.state.pendingTriggers.has(trigger.key)) continue
-            if (blockedPosts.has(postKey(trigger.post))) continue
-            let snapshot: PostSnapshot
+            if (blockedPosts.has(trigger.feedKey)) continue
+            let post: QzonePost
             try {
-                snapshot = await this.#deps.getPost({
+                post = await this.#deps.getPost({
                     post: trigger.post,
                     signal: this.#controller.signal
                 })
             } catch (error) {
                 if (this.stopped) return
                 if (error instanceof QzoneNotFoundError) {
-                    removeMonitoredPost(this.state, postKey(trigger.post))
+                    removeMonitoredPost(this.state, trigger.feedKey)
                     continue
                 }
                 this.#recordError('detail-refresh', stats, '读取待处理动态失败，等待下一轮重试')
                 continue
             }
             if (this.stopped) return
-            const { post, detail } = snapshot
+            if (trigger.kind === 'friend-post' && trigger.post.key !== post.key) {
+                const scans = [this.#friendScanKeys, this.#friendFeedCandidateWatermark?.keysAtTimestamp,
+                    this.state.friendFeedWatermark?.keysAtTimestamp]
+                const alreadyScanned = scans.some(keys => keys?.has(post.key))
+                for (const keys of scans) {
+                    if (keys?.has(trigger.post.key)) keys.add(post.key)
+                }
+                if (alreadyScanned) {
+                    this.state.pendingTriggers.delete(trigger.key)
+                    continue
+                }
+            }
             trigger.post = post
-            if (!detail.commentsComplete) {
+            if (trigger.kind === 'friend-post' && this.#monitorsDetail(post.key)) {
+                this.state.pendingTriggers.delete(trigger.key)
+                continue
+            }
+            if (!post.commentsComplete) {
                 stats.incompleteSnapshots += 1
-                blockedPosts.add(postKey(trigger.post))
+                blockedPosts.add(trigger.feedKey)
                 continue
             }
             const activeComment =
                 trigger.commentKey === null
                     ? null
-                    : findCommentByKey(detail, trigger.commentKey)
+                    : findCommentByKey(post, trigger.commentKey)
             if (trigger.commentKey !== null && activeComment === null) {
                 this.state.pendingTriggers.delete(trigger.key)
                 continue
             }
-            const actorId = activeComment?.author.id ?? detail.author.id
+            const actorId = activeComment?.author.id ?? post.author.id
             if (
                 actorId === this.#botId ||
                 !isInteractionActorAllowed(
@@ -495,17 +508,8 @@ export class AutoInteractionRuntime {
                 continue
             }
             if (trigger.kind === 'friend-thread-reply') {
-                const monitored = this.state.monitoredPosts.get(
-                    postKey(trigger.post)
-                )
-                if (
-                    !activeComment ||
-                    !monitored?.botThreadRoot ||
-                    !isCommentInBotThread(
-                        activeComment,
-                        monitored.botThreadRoot
-                    )
-                ) {
+                const monitored = this.state.monitoredPosts.get(trigger.feedKey)
+                if (!activeComment || !isCommentInBotThread(activeComment, monitored?.botThreadRoot)) {
                     this.state.pendingTriggers.delete(trigger.key)
                     continue
                 }
@@ -521,7 +525,7 @@ export class AutoInteractionRuntime {
             if (this.stopped) return
             let decision
             try {
-                decision = await this.#deps.decide({ ...persona, detail, trigger, activeComment }, this.#controller.signal)
+                decision = await this.#deps.decide({ ...persona, detail: post, trigger, activeComment }, this.#controller.signal)
             } catch (error) {
                 if (this.stopped) return
                 if (error instanceof ModelError && (error.code === 'NO_MODEL' || error.code === 'NO_PROVIDER')) {
@@ -577,13 +581,13 @@ export class AutoInteractionRuntime {
                     this.#deps.logger.warn(`错误：${action}发送结果未知`)
                     break
             }
-            if (isComment) await this.#startFriendThread(snapshot, result, stats)
-            else await this.#refreshSeenAfterWrite(trigger.post, stats)
+            if (isComment) await this.#startFriendThread(trigger, result, stats)
+            else await this.#refreshSeenAfterWrite(trigger, stats)
         }
     }
 
     async #startFriendThread(
-        snapshot: PostSnapshot,
+        trigger: PendingTrigger,
         result: CommentMutationResult,
         stats: RoundStats
     ): Promise<void> {
@@ -596,24 +600,25 @@ export class AutoInteractionRuntime {
                 ? { id: reference.id, authorId: reference.author.id }
                 : { id: reference.id, authorId: reference.authorId }
         if (botThreadRoot.authorId !== this.#botId) return
+        const { post, feedKey } = trigger
         const monitored = createMonitoredPost(
-            snapshot.post,
+            post,
             'friend',
             this.#deps.now().getTime(),
             false,
             botThreadRoot
         )
-        baselineMonitoredPost(monitored, snapshot, this.#deps.now().getTime())
-        this.state.monitoredPosts.set(monitored.key, monitored)
+        baselineMonitoredPost(monitored, post, this.#deps.now().getTime())
+        this.state.monitoredPosts.set(feedKey, monitored)
         trimMonitoredPosts(this.state, this.#options.monitorLimit)
-        await this.#refreshSeenAfterWrite(snapshot.post, stats)
+        await this.#refreshSeenAfterWrite(trigger, stats)
     }
 
     async #refreshSeenAfterWrite(
-        post: QzonePost,
+        { post, feedKey }: PendingTrigger,
         stats: RoundStats
     ) {
-        const monitored = this.state.monitoredPosts.get(postKey(post))
+        const monitored = this.state.monitoredPosts.get(feedKey)
         if (!monitored) return
         try {
             const refreshed = await this.#deps.getPost({
@@ -621,27 +626,34 @@ export class AutoInteractionRuntime {
                 signal: this.#controller.signal
             })
             if (this.stopped) return
-            this.#collectComments(monitored, refreshed, stats)
+            this.#collectComments(feedKey, monitored, refreshed, stats)
         } catch (error) {
             // 写入终态已经确定；刷新失败不得改变终态或触发重发。
             if (this.stopped) return
             if (error instanceof QzoneNotFoundError) {
-                removeMonitoredPost(this.state, monitored.key)
+                removeMonitoredPost(this.state, feedKey)
                 return
             }
             this.#recordError('detail-refresh', stats, '读取最新评论失败，等待下一轮重试')
         }
     }
 
-    #collectComments(monitored: MonitoredPost, snapshot: PostSnapshot, stats: RoundStats) {
-        if (!snapshot.detail.commentsComplete) stats.incompleteSnapshots++
+    #collectComments(feedKey: string, monitored: MonitoredPost, snapshot: QzonePost, stats: RoundStats) {
+        if (!snapshot.commentsComplete) stats.incompleteSnapshots++
         const triggers = discoverCommentTriggers(monitored, snapshot, {
-            botId: this.#botId!, whitelistEnabled: this.#options.whitelistEnabled,
+            feedKey, botId: this.#botId!, whitelistEnabled: this.#options.whitelistEnabled,
             allowIds: this.#options.allowIds, detectedAt: this.#deps.now().getTime()
         })
         for (const trigger of triggers) {
             if (enqueueTrigger(this.state, trigger)) stats.discovered++
         }
+    }
+
+    #monitorsDetail(key: string): boolean {
+        for (const monitored of this.state.monitoredPosts.values()) {
+            if (monitored.post.key === key) return true
+        }
+        return false
     }
 
     #recordError(kind: InteractionErrorKind, stats: RoundStats, message: string, level: 'warn' | 'error' = 'warn') {

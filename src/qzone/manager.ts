@@ -8,7 +8,6 @@ import {
     type PublishPostOptions,
     QzoneAuthError,
     QzoneCancelledError,
-    QzoneValidationError,
     type QzoneClient,
     type QzoneLogger,
     type QzoneSessionInput,
@@ -31,13 +30,6 @@ export interface QzoneManagerStatus {
     readonly authenticated: boolean
     readonly sessionUpdatedAt: string | null
     readonly rebind: RebindStats
-}
-
-export interface PostSnapshot {
-    /** SDK 原始对象，保留相册定位，用于后续读写。 */
-    readonly post: QzonePost
-    /** 合并评论后的视图，用于状态判断和模型输入。 */
-    readonly detail: QzonePost
 }
 
 const writeLabels = { comment: '评论动态', reply: '回复评论', delete: '删除动态' } as const
@@ -99,30 +91,10 @@ export class QzoneManager {
         })
     }
 
-    /** 读取详情及必要的相册评论分页；续绑后从详情开始重读。 */
-    getPost(request: GetPostOptions): Promise<PostSnapshot> {
-        return this.#runRead('读取动态及评论', request.signal, async client => {
-            const post = await client.getPost(request)
-            this.#assertOpen(request.signal)
-            if (post.commentsComplete) return { post, detail: post }
-            let page
-            try {
-                page = await client.listComments({ post, signal: request.signal, limit: 100 })
-            } catch (error) {
-                // SDK 仅为可定位的相册动态提供分页，其余类型沿用详情快照。
-                if (error instanceof QzoneValidationError && error.context?.operation === 'post.comments') {
-                    return { post, detail: post }
-                }
-                throw error
-            }
-            const comments = [...page.items]
-            while (page.nextCursor) {
-                this.#assertOpen(request.signal)
-                page = await client.listComments({ post, signal: request.signal, limit: 100, cursor: page.nextCursor })
-                comments.push(...page.items)
-            }
-            return { post, detail: { ...post, comments, commentCount: page.commentCount, commentsComplete: page.complete } }
-        })
+    getPost(request: Omit<GetPostOptions, 'comments'>): Promise<QzonePost> {
+        return this.#runRead('读取动态及评论', request.signal, client =>
+            client.getPost({ ...request, comments: 'all' })
+        )
     }
 
     /** 使用绑定机器人当前的 Cookie 发布动态。 */

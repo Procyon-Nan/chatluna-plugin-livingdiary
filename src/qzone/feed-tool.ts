@@ -14,7 +14,7 @@ function feedTarget(scope?: 'self' | 'friends', userId?: string) {
 }
 
 function summarizePost(post: QzonePost, remember: MediaRef) {
-    const { id, authorId, author, createdAt, content, likeCount, commentCount, share } = post
+    const { key, id, authorId, author, createdAt, content, likeCount, commentCount, share } = post
     const mediaCounts = { image: 0, video: 0, audio: 0, file: 0 }
     const media = post.media.map(item => {
         const { kind } = item
@@ -24,7 +24,7 @@ function summarizePost(post: QzonePost, remember: MediaRef) {
         return { kind }
     })
     return {
-        id, authorId, nickname: author.nickname, createdAt, content, likeCount, commentCount, mediaCounts,
+        key, id, authorId, nickname: author.nickname, createdAt, content, likeCount, commentCount, mediaCounts,
         media,
         ...(share && { share: { title: share.title, summary: share.summary, url: share.url,
             coverRef: share.previewUrl && remember(share.previewUrl, 'share-cover') } })
@@ -38,8 +38,8 @@ export function registerFeedTool(ctx: Context, config: Pick<Config, 'allowUserId
         name: 'qzone_list_feeds',
         description: 'Read Qzone posts for the current requester. Supply exactly one of scope or userId. ' +
             'If only a nickname is known, ask for the QQ number. Describe posts by nickname, time and content; ' +
-            'keep authorId and id to identify each post. Media is in post order. Call qzone_read_media with ref to inspect the file, or coverRef for its cover. The friends feed follows Qzone order.',
-        locales: { zh: { description: '查看机器人自己的动态、好友动态流或指定 QQ 的主页。仅知道昵称时询问 QQ 号；用昵称、时间及内容介绍动态，保留作者和动态 ID 以便指认。' } },
+            'key identifies each post, including separate album uploads with the same raw id. authorId is the QQ account. Media is in post order. Call qzone_read_media with ref to inspect the file, or coverRef for its cover. The friends feed follows Qzone order.',
+        locales: { zh: { description: '查看机器人自己的动态、好友动态流或指定 QQ 的主页。仅知道昵称时询问 QQ 号；用昵称、时间及内容介绍动态，key 区分每条动态，原始 id 可在同一相册的多次上传中重复，authorId 是作者 QQ 号。' } },
         args: Schema.object({
             scope: Schema.union(['self', 'friends']).description('Use self for the bot or friends for its feed. Omit when supplying userId.'),
             userId: Schema.string().pattern(/^\d+$/).description('QQ number of the profile to read, instead of scope.'),

@@ -13,8 +13,11 @@ function comment(id, author = '200', options = {}) {
         parentId: null, threadRoot: null, replyTo: null, replyToUser: null, ...options }
 }
 function post(id, authorId, comments = [], seconds = -200) {
-    return { id, authorId, author: user(authorId), content: '动态 ' + id, createdAt: time(seconds),
+    return { key: id, id, authorId, author: user(authorId), content: '动态 ' + id, createdAt: time(seconds),
         comments, commentsComplete: true, media: [], likeCount: 0, commentCount: comments.length, liked: false }
+}
+function mobilePage(data) {
+    return new Response(`<script>window.shine0callback=function(){return "ab"};var FrontPage={data:${JSON.stringify([null, { data }])}};</script>`)
 }
 function fixture(options = {}) {
     const rows = new Map()
@@ -28,8 +31,7 @@ function fixture(options = {}) {
         listFeedPage: async ({ scope, limit }) => ({ items: (scope === 'self' ? own : friends).slice(0, limit), nextCursor: null }),
         getPost: async ({ post }) => {
             if (!rows.has(post.id)) throw new QzoneNotFoundError('missing')
-            const detail = rows.get(post.id)
-            return { post: detail, detail }
+            return rows.get(post.id)
         },
         async comment({ post, content, signal }) {
             signal.throwIfAborted()
@@ -56,7 +58,17 @@ function fixture(options = {}) {
 test('分享动态跨客户端读取时，监控记录和待处理队列保留类型及最新卡片', async () => {
     const f = fixture({ enableFriendPostComment: true })
     const share = { title: '原分享', summary: '摘要', url: 'https://example.invalid/share' }
-    f.self.share = share
+    const sharePost = async (id, authorId, seconds) => {
+        const row = { id: { cellid: id }, userinfo: { user: { uin: authorId } },
+            comm: { appid: 202, time: epoch / 1000 + seconds },
+            cell_left_thumb: { title: share.title, summary: share.summary, actionturl: share.url } }
+        const client = new QzoneClient({ session: { cookies: 'uin=o100; p_skey=test' },
+            fetch: async () => mobilePage({ vFeeds: [row] }) })
+        try { return (await client.listFeeds({ scope: 'profile', userId: authorId })).items[0] }
+        finally { await client.close() }
+    }
+    const self = await sharePost('self', '100', -200)
+    f.own[0] = self
     let complete = false
     const reads = []
     f.deps.getPost = async ({ post: target }) => {
@@ -77,19 +89,17 @@ test('分享动态跨客户端读取时，监控记录和待处理队列保留�
             createClient: () => client, logger: f.deps.logger,
             rebind: { minIntervalSeconds: 0, backoffSeconds: 1, maxBackoffSeconds: 10, maxConsecutiveFailures: 1 } })
         try {
-            const snapshot = await manager.getPost({ post: target })
-            assert.equal(snapshot.detail, snapshot.post, '分享详情直接使用 SDK 评论快照')
-            return snapshot
+            return await manager.getPost({ post: target })
         } finally { await manager.close() }
     }
     f.deps.decide = async input => { f.decisions.push(input); return { action: 'skip' } }
     await f.runtime.runRound()
-    assert.equal(f.runtime.state.monitoredPosts.get('100:self').post.share.title, '自己的分享 1')
-    const friend = { ...post('friend', '200', [], 1), share }
+    assert.equal(f.runtime.state.monitoredPosts.get(self.key).post.share.title, '自己的分享 1')
+    const friend = await sharePost('friend', '200', 1)
     f.friends.push(friend)
     await f.runtime.runRound()
     assert.equal(f.decisions.length, 0)
-    assert.equal(f.runtime.state.monitoredPosts.get('100:self').post.share.title, '自己的分享 2')
+    assert.equal(f.runtime.state.monitoredPosts.get(self.key).post.share.title, '自己的分享 2')
     assert.equal(f.runtime.state.pendingTriggers.size, 1)
     assert.equal([...f.runtime.state.pendingTriggers.values()][0].post.share.title, '更新后的分享')
     complete = true
@@ -112,9 +122,7 @@ test('自己空间只监控真实 SDK 当前账号的个人主页；混入别人
         createClient: session => new QzoneClient({ session, fetch: async url => {
             const request = new URL(url)
             requests.push([request.pathname, request.searchParams.get('hostuin')])
-            const html = '<script>window.shine0callback=function(){return "ab"};var FrontPage={data:' +
-                JSON.stringify([null, { data: page }]) + '};</script>'
-            return new Response(html)
+            return mobilePage(page)
         } }),
         currentBot: () => ({ selfId: '100', platform: 'onebot' }), logger: f.deps.logger,
         rebind: { minIntervalSeconds: 0, backoffSeconds: 1, maxBackoffSeconds: 10, maxConsecutiveFailures: 1 }
@@ -122,14 +130,13 @@ test('自己空间只监控真实 SDK 当前账号的个人主页；混入别人
     t.after(() => manager.close())
     f.deps.listFeedPage = query => manager.listFeedPage(query)
     f.deps.getAccountId = () => manager.status().client.accountId
-    const own = post('100', '100'), foreign = post('200', '200')
-    f.rows.set(own.id, own)
-    f.rows.set(foreign.id, foreign)
+    const comments = new Map([['100', []], ['200', []]])
+    f.deps.getPost = async ({ post }) => ({ ...post, commentsComplete: true, comments: comments.get(post.id) })
     await f.runtime.runRound()
     assert.equal(f.runtime.report.phase, 'ready')
-    assert.deepEqual([...f.runtime.state.monitoredPosts.keys()], ['100:100'])
-    own.comments.push(comment('owned', '300'))
-    foreign.comments.push(comment('unrelated', '300'))
+    assert.deepEqual([...f.runtime.state.monitoredPosts.values()].map(item => item.post.id), ['100'])
+    comments.get('100').push(comment('owned', '300'))
+    comments.get('200').push(comment('unrelated', '300'))
     await f.runtime.runRound()
     assert.deepEqual(f.replies.map(r => r.target), ['owned'])
     assert.equal(acquires, 1)
@@ -146,8 +153,7 @@ test('启动监控读取相册视频详情；缺少评论快照时保留视频�
         const { pathname } = new URL(url)
         requests.push(pathname)
         if (pathname === '/mqzone/profile') {
-            const page = JSON.stringify([null, { data: { vFeeds: [listed] } }])
-            return new Response(`<script>window.shine0callback=function(){return "ab"};var FrontPage={data:${page}};</script>`)
+            return mobilePage({ vFeeds: [listed] })
         }
         return Response.json({ data: { cell_id: id, cell_userinfo: userinfo, cell_comm: comm, cell_video: video } })
     } })
@@ -160,7 +166,7 @@ test('启动监控读取相册视频详情；缺少评论快照时保留视频�
     await f.runtime.runRound()
     assert.deepEqual(requests, ['/mqzone/profile', '/webapp/json/mqzone_detail/photo'])
     assert.equal(f.runtime.report.phase, 'ready')
-    const monitored = f.runtime.state.monitoredPosts.get('100:album-post')
+    const monitored = [...f.runtime.state.monitoredPosts.values()][0]
     assert.equal(monitored.post.media[0].url, video.videourl)
     assert.equal(monitored.baselineReady, false)
     assert.equal(f.decisions.length, 0)
@@ -188,8 +194,7 @@ test('正式 SDK 分页读取相册评论，恢复基线后仅为新增评论生
                 assert.equal(init.method, 'GET')
                 const { pathname, searchParams } = new URL(url)
                 if (pathname === '/mqzone/profile' || pathname === '/mqzone/index') {
-                    const page = JSON.stringify([null, { data: { vFeeds: [listed] } }])
-                    return new Response(`<script>window.shine0callback=function(){return "ab"};var FrontPage={data:${page}};</script>`)
+                    return mobilePage({ vFeeds: [listed] })
                 }
                 if (pathname === '/webapp/json/mqzone_detail/photo') {
                     detailReads++
@@ -213,7 +218,7 @@ test('正式 SDK 分页读取相册评论，恢复基线后仅为新增评论生
         f.deps.listFeedPage = query => manager.listFeedPage(query)
         f.deps.getPost = async query => {
             const snapshot = await manager.getPost(query)
-            detailObjects.add(snapshot.post)
+            detailObjects.add(snapshot)
             return snapshot
         }
         f.deps.decide = async ({ detail }) => {
@@ -221,7 +226,7 @@ test('正式 SDK 分页读取相册评论，恢复基线后仅为新增评论生
             return { action: 'skip' }
         }
         await f.runtime.runRound()
-        const monitored = f.runtime.state.monitoredPosts.get('100:album')
+        const monitored = [...f.runtime.state.monitoredPosts.values()][0]
         assert.equal(monitored.baselineReady, false)
         mode = 'complete'
         starts.length = 0
@@ -243,7 +248,7 @@ test('正式 SDK 分页读取相册评论，恢复基线后仅为新增评论生
         assert.equal(f.runtime.report.round.incompleteSnapshots, 0)
         assert.deepEqual(logs, [])
         mode = 'zero'
-        const { detail: zero } = await manager.getPost({ post: monitored.post })
+        const zero = await manager.getPost({ post: monitored.post })
         assert.deepEqual(zero.comments, [])
         assert.equal(zero.commentCount, 0)
         assert.equal(zero.commentsComplete, true)
@@ -254,11 +259,113 @@ test('正式 SDK 分页读取相册评论，恢复基线后仅为新增评论生
         assert.equal(acquires, 2)
         assert.equal(detailReads - beforeDetails, 2, '评论第二页鉴权失败后从详情重读')
         assert.deepEqual(starts, [0, 20, 40, 60, 80, 100, 0, 20, 40, 60, 80, 100])
-        assert.equal(recovered.detail.comments.length, 103)
-        assert.equal(recovered.detail.comments[0].content, '续绑后更新的评论')
-        assert.equal(recovered.detail.commentsComplete, true)
-        assert.notEqual(recovered.post, recovered.detail)
+        assert.equal(recovered.comments.length, 103)
+        assert.equal(recovered.comments[0].content, '续绑后更新的评论')
+        assert.equal(recovered.commentsComplete, true)
     })
+})
+
+test('详情补齐上传批次后继续跟踪同一条动态，写后刷新与删除清理沿用初始监控索引', async t => {
+    const f = fixture({ maxWritesPerRound: 1 })
+    const card = { id: { cellid: 'album' }, comm: { appid: 4, time: epoch / 1000 + 1 }, userinfo: { user: { uin: 100 } } }
+    const detail = { ...card, id: { cellid: 'album', subid: 'batch' }, operation: { busi_param: { 1: 'photo', 20: 'album' } } }
+    const root = id => ({ id, content: String(id), poster: { id: 200 }, postTime: epoch / 1000 + id })
+    const comments = [root(1), root(2)]
+    const client = new QzoneClient({ session: { accountId: '100', cookies: 'p_skey=test' }, fetch: async url => {
+        const { pathname } = new URL(url)
+        if (pathname === '/mqzone/profile') return mobilePage({ vFeeds: [card] })
+        if (pathname.endsWith('/mqzone_detail/photo')) return Response.json({ data: detail })
+        assert.ok(pathname.endsWith('/cgi_pcomment_xml_v2'))
+        return Response.json({ code: 0, data: { total: comments.length, cmt_reply_total: comments.length, comments } })
+    } })
+    t.after(() => client.close())
+    const [listed] = (await client.listFeeds({ scope: 'profile', userId: '100' })).items
+    f.own.length = 0
+    f.deps.getPost = query => client.getPost({ ...query, comments: 'all' })
+    const writes = []
+    f.deps.reply = async ({ post, comment }) => {
+        assert.equal(comment.postKey, post.key)
+        writes.push(comment.id)
+        if (writes.length === 1) comments.push(root(3))
+        return { outcome: 'verified' }
+    }
+    await f.runtime.runRound()
+    f.own.push(listed)
+    await f.runtime.runRound()
+    const { monitoredPosts, pendingTriggers } = f.runtime.state
+    const refreshed = monitoredPosts.get(listed.key).post
+    assert.notEqual(refreshed.key, listed.key)
+    assert.equal(pendingTriggers.size, 2)
+    f.own[0] = refreshed
+    await f.runtime.runRound()
+    await f.runtime.runRound()
+    assert.equal(monitoredPosts.size, 1)
+    assert.deepEqual(writes, ['1', '2', '3'])
+    comments.push(root(4), root(5))
+    await f.runtime.runRound()
+    assert.equal(pendingTriggers.size, 1)
+    f.deps.getPost = async () => { throw new QzoneNotFoundError('deleted') }
+    await f.runtime.runRound()
+    assert.equal(monitoredPosts.size, 0)
+    assert.equal(pendingTriggers.size, 0)
+    assert.deepEqual(writes, ['1', '2', '3', '4'])
+})
+
+test('同相册同楼层的不同上传批次分别回复，无批次视频在写入前拒绝回复', async t => {
+    const f = fixture()
+    const writes = [], errors = []
+    const cards = ['', 'a', 'b'].map(batch => ({
+        id: { cellid: 'album', subid: batch }, comm: { appid: 4, time: epoch / 1000 - 20 },
+        userinfo: { user: { uin: 100 } }, video: { videoid: 'clip', videourl: 'https://video.qq.com/clip.mp4' },
+        operation: { busi_param: { 1: 'clip', 20: 'album' } }
+    }))
+    const roots = new Map(cards.map(({ id: { subid } }) => [
+        subid ? `album_clip_${subid}_4` : 'album_clip_0_0',
+        { id: 7, content: '历史评论', postTime: epoch / 1000 - 15, poster: { id: 200 }, replies: [] }
+    ]))
+    const manager = new QzoneManager({
+        acquire: async () => ({ accountId: '100', cookies: 'p_skey=test' }), logger: f.deps.logger,
+        rebind: { minIntervalSeconds: 0, backoffSeconds: 1, maxBackoffSeconds: 10, maxConsecutiveFailures: 1 },
+        createClient: session => new QzoneClient({ session, fetch: async (url, init) => {
+            const { pathname, searchParams } = new URL(url)
+            if (init.method === 'POST') {
+                const form = new URLSearchParams(init.body)
+                const topic = form.get('topicId'), content = form.get('content')
+                writes.push([pathname.split('/').pop(), topic, form.get('commentId'), form.get('commentUin'), content])
+                roots.get(topic).replies.push({ id: 10, content, postTime: Math.floor(Date.now() / 1000), poster: { id: 100 } })
+                return Response.json({ code: 0 })
+            }
+            if (pathname === '/mqzone/profile') return mobilePage({ vFeeds: cards })
+            if (pathname.endsWith('/mqzone_detail/photo')) {
+                return Response.json({ data: cards.find(card => card.id.subid === searchParams.get('subid')) })
+            }
+            assert.ok(pathname.endsWith('/cgi_pcomment_xml_v2'))
+            const root = roots.get(searchParams.get('topicId'))
+            return Response.json({ code: 0, data: { total: 1, cmt_reply_total: 1 + root.replies.length, comments: [root] } })
+        } })
+    })
+    t.after(() => manager.close())
+    f.deps.listFeedPage = query => manager.listFeedPage(query)
+    f.deps.getPost = query => manager.getPost(query)
+    f.deps.reply = async request => {
+        try { return await manager.reply(request) }
+        catch (error) { errors.push(error); throw error }
+    }
+    f.deps.decide = async ({ activeComment }) => ({ action: 'publish', content: activeComment.content })
+    await f.runtime.runRound()
+    assert.equal(f.runtime.state.monitoredPosts.size, 3)
+    assert.ok([...f.runtime.state.monitoredPosts.values()].every(item => item.baselineReady && item.post.id === 'album'))
+    for (const [topic, root] of roots) {
+        root.replies.push({ id: 9, content: topic, postTime: epoch / 1000 + 1, poster: { id: 300, name: 'Friend' } })
+    }
+    await f.runtime.runRound()
+    assert.equal(f.runtime.report.round.verified, 2)
+    await f.runtime.runRound()
+    assert.deepEqual(writes, ['album_clip_a_4', 'album_clip_b_4'].map(topic =>
+        ['cgi_add_icreply_v2', topic, '7', '200', `@{uin:300,nick:Friend,auto:1} ${topic}`]))
+    assert.equal(errors.length, 1)
+    assert.ok(errors[0] instanceof QzoneValidationError)
+    assert.match(errors[0].message, /仅支持回复已定位上传批次/)
 })
 
 test('正常轮询安静，调试时每轮提示一次；读取失败与没有评论分别处理', async () => {
@@ -301,7 +408,7 @@ test('已删除动态不阻断基线或扫描；临时网络错误保留下一�
     f.own.unshift(post('gone-before-start', '100'))
     await f.runtime.runRound()
     assert.equal(f.runtime.report.phase, 'ready')
-    assert.deepEqual([...f.runtime.state.monitoredPosts.keys()], ['100:self'])
+    assert.deepEqual([...f.runtime.state.monitoredPosts.keys()], [f.self.key])
     const valid = post('valid', '100', [comment('new-on-valid')], 3)
     f.own.unshift(post('gone-after-start', '100', [], 2), valid)
     f.rows.set(valid.id, valid)
@@ -315,7 +422,7 @@ test('已删除动态不阻断基线或扫描；临时网络错误保留下一�
     assert.equal(f.runtime.report.lastError, 'round-read')
     await f.runtime.runRound()
     assert.deepEqual(f.replies.map(r => r.target), ['new-on-valid'])
-    assert.equal(f.runtime.state.monitoredPosts.has('100:gone-after-start'), false)
+    assert.equal(f.runtime.state.monitoredPosts.has('gone-after-start'), false)
 })
 
 test('互动模型不可用时整轮暂停；恢复后再处理待回复的评论', async () => {
@@ -427,8 +534,7 @@ test('写之前刷新详情：已删除的好友动态出队、普通网络错�
     f.deps.getPost = async ({ post }) => {
         if (!f.rows.has(post.id)) throw new QzoneNotFoundError('gone')
         if (networkFailures-- > 0) throw Error('network')
-        const detail = f.rows.get(post.id)
-        return { post: detail, detail }
+        return f.rows.get(post.id)
     }
     f.deps.comment = async () => { attempted++; throw Error('write failed') }
     await f.runtime.runRound()
@@ -437,6 +543,22 @@ test('写之前刷新详情：已删除的好友动态出队、普通网络错�
     await f.runtime.runRound()
     assert.equal(f.runtime.report.pendingTriggers, 0)
     assert.equal(attempted, 1)
+})
+
+test('仅自动评论时，好友列表补齐批次后只评论一次，同时间的另一批次仍获评论', async () => {
+    const f = fixture({ enableFriendPostComment: true, monitorLimit: 0 })
+    await f.runtime.runRound()
+    const listed = post('album', '200', [], 1)
+    const first = { ...listed, key: 'batch-a' }, second = { ...listed, key: 'batch-b' }
+    f.friends.push(listed)
+    f.deps.getPost = async ({ post }) => post === listed ? first : post
+    const writes = []
+    f.deps.comment = async ({ post }) => { writes.push(post.key); return { outcome: 'verified' } }
+    await f.runtime.runRound()
+    f.friends.splice(0, 1, first, second)
+    await f.runtime.runRound()
+    assert.equal(f.runtime.report.monitoredPosts, 0)
+    assert.deepEqual(writes, ['batch-a', 'batch-b'])
 })
 
 test('好友 Feed 每轮至多六页，游标失效重扫后已评论的帖子不会重发，同一时间戳能识别不同动态', async () => {
@@ -525,7 +647,7 @@ for (const endpoint of ['post.detail.h5', 'post.comments.album']) test(`单条${
     assert.equal(f.runtime.report.phase, 'ready')
     assert.ok(friendFeedWatermark)
     assert.equal(monitoredPosts.size, 10)
-    const waiting = monitoredPosts.get('100:self')
+    const waiting = monitoredPosts.get(f.self.key)
     assert.equal(waiting.post, f.self)
     assert.equal(waiting.baselineReady, false)
     assert.equal([...monitoredPosts.values()].filter(p => p.baselineReady).length, 9)

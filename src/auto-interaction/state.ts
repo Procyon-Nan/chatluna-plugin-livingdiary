@@ -1,16 +1,16 @@
 import type {
     CommentReference,
-    PostReference,
     QzoneComment,
     QzonePost
 } from 'qzone-sdk'
-import type { PostSnapshot } from '../qzone/manager.js'
 
 export type InteractionTriggerKind =
     'friend-thread-reply' | 'self-comment' | 'friend-post'
 
 export interface PendingTrigger {
     readonly key: string
+    /** 发现动态时的列表键；详情补齐上传批次后仍用于索引监控和队列。 */
+    readonly feedKey: string
     readonly kind: InteractionTriggerKind
     post: QzonePost
     readonly commentKey: string | null
@@ -19,7 +19,6 @@ export interface PendingTrigger {
 }
 
 export interface MonitoredPost {
-    readonly key: string
     post: QzonePost
     readonly owner: 'self' | 'friend'
     activityAt: number
@@ -34,7 +33,7 @@ export interface MonitoredPost {
 
 export interface FeedWatermark {
     readonly timestamp: number
-    readonly keysAtTimestamp: ReadonlySet<string>
+    readonly keysAtTimestamp: Set<string>
 }
 
 export interface InteractionRuntimeState {
@@ -51,35 +50,14 @@ const timestampOf = (value: string | null): number | null => {
     return Number.isFinite(parsed) ? parsed : null
 }
 
-export function postKey(post: PostReference): string {
-    return `${post.authorId}:${post.id}`
-}
-
-export function sameCommentReference(
-    left: CommentReference | null,
-    right: CommentReference | null
-): boolean {
-    if (left === null || right === null) return left === right
-    return left.id === right.id && left.authorId === right.authorId
-}
-
-export function commentKey(post: PostReference, comment: QzoneComment): string {
+export function commentKey(comment: QzoneComment): string {
     return [
-        postKey(post),
         comment.kind,
         comment.threadRoot?.authorId ?? '-',
         comment.threadRoot?.id ?? '-',
         comment.author.id,
         comment.id
     ].join(':')
-}
-
-export function triggerKey(
-    kind: InteractionTriggerKind,
-    post: PostReference,
-    nodeKey: string | null = null
-): string {
-    return `${kind}:${postKey(post)}:${nodeKey ?? '-'}`
 }
 
 export function createInteractionRuntimeState(): InteractionRuntimeState {
@@ -125,7 +103,6 @@ export function createMonitoredPost(
     botThreadRoot: CommentReference | null = null
 ): MonitoredPost {
     return {
-        key: postKey(post),
         post,
         owner,
         activityAt,
@@ -139,28 +116,24 @@ export function createMonitoredPost(
 
 export function baselineMonitoredPost(
     monitored: MonitoredPost,
-    { post, detail }: PostSnapshot,
+    post: QzonePost,
     detectedAt: number
 ): void {
     monitored.post = post
-    if (!detail.commentsComplete) return
+    if (!post.commentsComplete) return
     monitored.seenComments.clear()
-    for (const comment of detail.comments) {
-        monitored.seenComments.add(commentKey(post, comment))
+    monitored.activityAt = Math.max(monitored.activityAt, timestampOf(post.createdAt) ?? detectedAt)
+    for (const comment of post.comments) {
+        monitored.seenComments.add(commentKey(comment))
+        monitored.activityAt = Math.max(monitored.activityAt, timestampOf(comment.createdAt) ?? detectedAt)
     }
     monitored.baselineReady = true
     if (monitored.baselineObservationPending) monitored.ignoreCommentsThrough = detectedAt
     monitored.baselineObservationPending = false
-    monitored.activityAt = Math.max(
-        monitored.activityAt,
-        timestampOf(detail.createdAt) ?? detectedAt,
-        ...detail.comments.map(
-            (comment) => timestampOf(comment.createdAt) ?? detectedAt
-        )
-    )
 }
 
 export interface DiscoverCommentsOptions {
+    readonly feedKey: string
     readonly botId: string
     readonly whitelistEnabled: boolean
     readonly allowIds: ReadonlySet<string>
@@ -173,22 +146,21 @@ export interface DiscoverCommentsOptions {
  */
 export function discoverCommentTriggers(
     monitored: MonitoredPost,
-    snapshot: PostSnapshot,
+    post: QzonePost,
     options: DiscoverCommentsOptions
 ): readonly PendingTrigger[] {
     if (!monitored.baselineReady) {
-        baselineMonitoredPost(monitored, snapshot, options.detectedAt)
+        baselineMonitoredPost(monitored, post, options.detectedAt)
         return []
     }
-    const { post, detail } = snapshot
     monitored.post = post
-    if (!detail.commentsComplete) return []
+    if (!post.commentsComplete) return []
 
     const triggers: PendingTrigger[] = []
     const ignoreThrough = monitored.ignoreCommentsThrough
     const ignoreUndated = monitored.baselineObservationPending
-    for (const comment of detail.comments) {
-        const nodeKey = commentKey(post, comment)
+    for (const comment of post.comments) {
+        const nodeKey = commentKey(comment)
         if (monitored.seenComments.has(nodeKey)) continue
         monitored.seenComments.add(nodeKey)
         const occurredAt = timestampOf(comment.createdAt)
@@ -214,18 +186,12 @@ export function discoverCommentTriggers(
         }
         const kind: InteractionTriggerKind =
             monitored.owner === 'self' ? 'self-comment' : 'friend-thread-reply'
-        if (
-            monitored.owner === 'friend' &&
-            (comment.kind !== 'reply' ||
-                !sameCommentReference(
-                    comment.threadRoot,
-                    monitored.botThreadRoot
-                ))
-        ) {
+        if (monitored.owner === 'friend' && !isCommentInBotThread(comment, monitored.botThreadRoot)) {
             continue
         }
         triggers.push({
-            key: triggerKey(kind, post, nodeKey),
+            key: `${kind}:${options.feedKey}:${nodeKey}`,
+            feedKey: options.feedKey,
             kind,
             post,
             commentKey: nodeKey,
@@ -242,7 +208,8 @@ export function createFriendPostTrigger(
     detectedAt: number
 ): PendingTrigger {
     return {
-        key: triggerKey('friend-post', post),
+        key: `friend-post:${post.key}`,
+        feedKey: post.key,
         kind: 'friend-post',
         post,
         commentKey: null,
@@ -287,7 +254,7 @@ export function removeMonitoredPost(
 ): void {
     state.monitoredPosts.delete(key)
     for (const [triggerId, trigger] of state.pendingTriggers) {
-        if (postKey(trigger.post) === key) {
+        if (trigger.feedKey === key) {
             state.pendingTriggers.delete(triggerId)
         }
     }
@@ -296,22 +263,15 @@ export function removeMonitoredPost(
 export function trimMonitoredPosts(
     state: InteractionRuntimeState,
     limit: number
-): readonly string[] {
-    const keep = [...state.monitoredPosts.values()]
-        .sort(
-            (left, right) =>
-                right.activityAt - left.activityAt ||
-                left.key.localeCompare(right.key)
-        )
-        .slice(0, Math.max(0, limit))
-    const keepKeys = new Set(keep.map((item) => item.key))
-    const evicted: string[] = []
-    for (const key of state.monitoredPosts.keys()) {
-        if (keepKeys.has(key)) continue
+): void {
+    if (state.monitoredPosts.size <= limit) return
+    const ranked = [...state.monitoredPosts.entries()].sort(
+        ([leftKey, left], [rightKey, right]) =>
+            right.activityAt - left.activityAt || leftKey.localeCompare(rightKey)
+    )
+    for (const [key] of ranked.slice(limit)) {
         removeMonitoredPost(state, key)
-        evicted.push(key)
     }
-    return evicted
 }
 
 export function findCommentByKey(
@@ -320,7 +280,7 @@ export function findCommentByKey(
 ): QzoneComment | null {
     return (
         detail.comments.find(
-            (comment) => commentKey(detail, comment) === expectedKey
+            (comment) => commentKey(comment) === expectedKey
         ) ?? null
     )
 }
@@ -331,7 +291,7 @@ export function createFeedWatermark(
 ): FeedWatermark {
     const valid = posts
         .map((post) => ({
-            key: postKey(post),
+            key: post.key,
             at: timestampOf(post.createdAt)
         }))
         .filter((item): item is { key: string; at: number } => item.at !== null)
@@ -373,16 +333,18 @@ export function isPostAfterWatermark(
     if (at === null || at < watermark.timestamp) return false
     return (
         at > watermark.timestamp ||
-        !watermark.keysAtTimestamp.has(postKey(post))
+        !watermark.keysAtTimestamp.has(post.key)
     )
 }
 
 export function isCommentInBotThread(
     comment: QzoneComment,
-    threadRoot: CommentReference
+    threadRoot: CommentReference | null | undefined
 ): boolean {
     return (
         comment.kind === 'reply' &&
-        sameCommentReference(comment.threadRoot, threadRoot)
+        threadRoot != null &&
+        comment.threadRoot?.id === threadRoot.id &&
+        comment.threadRoot.authorId === threadRoot.authorId
     )
 }

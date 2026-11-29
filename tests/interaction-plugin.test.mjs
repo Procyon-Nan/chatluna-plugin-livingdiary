@@ -55,7 +55,7 @@ test('真实模型调度：无需 LivingMemory，按空间人设与互动模型�
         }
     }) })
     const post = (id, authorId, at) => ({
-        id, authorId, author: { id: authorId, nickname: '好友' }, content: id, createdAt: new Date(at).toISOString(),
+        key: id, id, authorId, author: { id: authorId, nickname: '好友' }, content: id, createdAt: new Date(at).toISOString(),
         comments: [], commentsComplete: true, media: [], likeCount: 0, commentCount: 0, liked: false
     })
     const timeline = [post('启动前', '200', start - 1000)]
@@ -63,10 +63,7 @@ test('真实模型调度：无需 LivingMemory，按空间人设与互动模型�
     const qzone = {
         status: () => ({ bot: { selfId: '100' }, client: { accountId: '100' } }),
         listFeedPage: async () => ({ items: timeline, nextCursor: null }),
-        getPost: async ({ post }) => {
-            const detail = timeline.find(item => item.id === post.id)
-            return { post: detail, detail }
-        },
+        getPost: async ({ post }) => timeline.find(item => item.key === post.key),
         async comment({ post, content }) { writes.push([post.id, content]); return { outcome: 'accepted' } }
     }
     const reports = { digest: null, interaction: null }

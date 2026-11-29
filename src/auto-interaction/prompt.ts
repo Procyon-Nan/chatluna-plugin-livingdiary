@@ -41,14 +41,13 @@ function formatComments(detail: QzonePost, activeComment: QzoneComment | null) {
         const previous = authors.get(ref)
         authors.set(ref, previous === undefined || previous === comment.author.nickname ? comment.author.nickname : null)
     }
-    const activeKey = activeComment && commentKey(detail, activeComment)
     let roots = 0, replies = 0
     let target = ''
     for (const comment of detail.comments) {
-        const key = commentKey(detail, comment)
-        let groupKey = key
+        let groupKey: string
         if (comment.kind === 'comment') groupKey = referenceKey(comment.author.id, comment.id)
         else if (comment.threadRoot) groupKey = referenceKey(comment.threadRoot.authorId, comment.threadRoot.id)
+        else groupKey = commentKey(comment)
         let thread = threads.get(groupKey)
         if (!thread) {
             thread = { root: '', replies: [] }
@@ -56,7 +55,7 @@ function formatComments(detail: QzonePost, activeComment: QzoneComment | null) {
         }
         const label = comment.kind === 'comment' ? `C${++roots}` : `R${++replies}`
         const author = `${label} - ${escapeXmlText(comment.author.nickname)}(id:${escapeXmlText(comment.author.id)})`
-        const active = activeKey === key
+        const active = comment === activeComment
         if (active) target = author
         const content = escapeXmlText(comment.content).replace(/\r?\n/gu, ' ')
         const line = `${author}${replyTarget(comment, authors)}：${content}${active ? ' [当前目标]' : ''}`

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { QzoneAuthError, QzoneCancelledError, QzoneClient, QzoneRequestError, QzoneValidationError } from 'qzone-sdk'
+import { QzoneAuthError, QzoneCancelledError, QzoneClient, QzoneValidationError } from 'qzone-sdk'
 import { acquireQzoneCookies, adaptMilkyCookieBot, adaptOneBotCookieBot, selectCookieBotView, CookieAcquireError } from '../../lib/qzone/cookie-source.js'
 import { QzoneManager, QzoneWriteAuthError } from '../../lib/qzone/manager.js'
 import { RebindController, RebindRejectedError } from '../../lib/qzone/rebind.js'
@@ -302,76 +302,22 @@ test('并发失效读取共享初始化和续绑，使用 SDK 账号及票据重
     await manager.close()
 })
 
-test('普通文字和分享详情的评论已完整时，保留 SDK 原始对象且不调用评论分页', async t => {
-    for (const share of [undefined, { title: '分享', url: 'https://example.invalid/share' }]) {
-        const requests = [], details = []
-        const manager = new QzoneManager({ acquire: async () => grant, logger, rebind,
-            createClient: session => {
-                const client = new QzoneClient({ session: { ...session, tokens: { [grant.accountId]: 't' } },
-                    fetch: async url => {
-                        const path = new URL(url).pathname
-                        requests.push(path)
-                        if (share) {
-                            assert.ok(path.endsWith('/mqzone_detail/shuoshuo'))
-                            return Response.json({ data: {
-                                cell_comm: { appid: 202 }, cell_id: { cellid: 'post-id' }, cell_userinfo: { uin: grant.accountId },
-                                cell_original: { cell_title: { title: share.title } }, comment: { num: 0, list: [] }
-                            } })
-                        }
-                        assert.ok(path.endsWith('emotion_cgi_msgdetail_v6'))
-                        return Response.json({ tid: 'post-id', uin: grant.accountId, content: '文字', cmtnum: 0, commentlist: [] })
-                    } })
-                const getPost = client.getPost.bind(client)
-                t.mock.method(client, 'getPost', async query => { const post = await getPost(query); details.push(post); return post })
-                t.mock.method(client, 'listComments', assert.fail)
-                return client
-            } })
-        t.after(() => manager.close())
-        const snapshot = await manager.getPost({ post: {
-            id: 'post-id', authorId: grant.accountId, author: { id: grant.accountId, nickname: '作者' },
-            content: '文字', createdAt: null, media: [], comments: [], commentsComplete: true,
-            likeCount: 0, commentCount: 0, liked: false, share
-        } })
-        assert.equal(snapshot.post, details[0])
-        assert.equal(snapshot.detail, details[0])
-        assert.equal(snapshot.detail.commentsComplete, true)
-        assert.equal(requests.length, 1)
-    }
-})
-
-test('评论读取仅跳过不支持的目标，错误不转为空评论，取消不继续分页', async t => {
-    for (const failure of [
-        new QzoneValidationError('unsupported', { context: { operation: 'post.comments' } }),
-        new QzoneValidationError('invalid cursor'),
-        new QzoneRequestError('network'),
-        new QzoneAuthError('expired')
-    ]) {
-        let reads = 0, updates = 0, details = 0
-        const post = { comments: [], commentsComplete: false, commentCount: 1 }
-        const manager = new QzoneManager({ acquire: async () => grant, logger, rebind,
-            createClient: () => ({ async getPost() { details++; return post }, listComments() { reads++; throw failure },
-                async updateSession() { updates++ }, async close() {} }) })
-        t.after(() => manager.close())
-        if (failure.context?.operation === 'post.comments') assert.deepEqual(await manager.getPost({ post }), { post, detail: post })
-        else await assert.rejects(manager.getPost({ post }), error => error === failure)
-        assert.deepEqual([reads, updates], failure instanceof QzoneAuthError ? [2, 1] : [1, 0])
-        assert.equal(details, reads)
-    }
-    const controller = new AbortController()
-    let reads = 0
+test('普通动态通过一次详情请求读取完整评论', async t => {
+    const requests = []
     const manager = new QzoneManager({ acquire: async () => grant, logger, rebind,
-        createClient: () => ({ async getPost() { return { commentsComplete: false } }, async listComments() {
-            reads++
-            controller.abort()
-            return { items: [], nextCursor: 'next', complete: false, commentCount: 2 }
-        }, async close() {} }) })
+        createClient: session => new QzoneClient({ session, fetch: async url => {
+            requests.push(new URL(url).pathname.split('/').pop())
+            return Response.json({ tid: 'post-id', uin: grant.accountId, cmtnum: 0, commentlist: [] })
+        } })
+    })
     t.after(() => manager.close())
-    await assert.rejects(manager.getPost({ post: { commentsComplete: false }, signal: controller.signal }), { name: 'AbortError' })
-    assert.equal(reads, 1)
+    const detail = await manager.getPost({ post: { id: 'post-id', authorId: grant.accountId } })
+    assert.equal(detail.commentsComplete, true)
+    assert.deepEqual(requests, ['emotion_cgi_msgdetail_v6'])
 })
 
 test('持续鉴权失败的读操作仅重放一次；普通读取异常不续绑', async () => {
-    for (const failure of [new QzoneAuthError('expired'), Error('network')]) {
+    for (const failure of [new QzoneAuthError('expired'), new QzoneValidationError('invalid target'), Error('network')]) {
         let reads = 0
         let updates = 0
         const manager = new QzoneManager({
