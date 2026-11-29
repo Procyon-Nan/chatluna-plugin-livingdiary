@@ -63,7 +63,10 @@ test('真实模型调度：无需 LivingMemory，按空间人设与互动模型�
     const qzone = {
         status: () => ({ bot: { selfId: '100' }, client: { accountId: '100' } }),
         listFeedPage: async () => ({ items: timeline, nextCursor: null }),
-        getPost: async ({ post }) => timeline.find(item => item.id === post.id),
+        getPost: async ({ post }) => {
+            const detail = timeline.find(item => item.id === post.id)
+            return { post: detail, detail }
+        },
         async comment({ post, content }) { writes.push([post.id, content]); return { outcome: 'accepted' } }
     }
     const reports = { digest: null, interaction: null }

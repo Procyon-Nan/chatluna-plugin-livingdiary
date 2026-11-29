@@ -4,6 +4,7 @@ import type {
     QzoneComment,
     QzonePost
 } from 'qzone-sdk'
+import type { PostSnapshot } from '../qzone/manager.js'
 
 export type InteractionTriggerKind =
     'friend-thread-reply' | 'self-comment' | 'friend-post'
@@ -138,14 +139,14 @@ export function createMonitoredPost(
 
 export function baselineMonitoredPost(
     monitored: MonitoredPost,
-    detail: QzonePost,
+    { post, detail }: PostSnapshot,
     detectedAt: number
 ): void {
-    monitored.post = detail
+    monitored.post = post
     if (!detail.commentsComplete) return
     monitored.seenComments.clear()
     for (const comment of detail.comments) {
-        monitored.seenComments.add(commentKey(detail, comment))
+        monitored.seenComments.add(commentKey(post, comment))
     }
     monitored.baselineReady = true
     if (monitored.baselineObservationPending) monitored.ignoreCommentsThrough = detectedAt
@@ -172,21 +173,22 @@ export interface DiscoverCommentsOptions {
  */
 export function discoverCommentTriggers(
     monitored: MonitoredPost,
-    detail: QzonePost,
+    snapshot: PostSnapshot,
     options: DiscoverCommentsOptions
 ): readonly PendingTrigger[] {
-    monitored.post = detail
-    if (!detail.commentsComplete) return []
     if (!monitored.baselineReady) {
-        baselineMonitoredPost(monitored, detail, options.detectedAt)
+        baselineMonitoredPost(monitored, snapshot, options.detectedAt)
         return []
     }
+    const { post, detail } = snapshot
+    monitored.post = post
+    if (!detail.commentsComplete) return []
 
     const triggers: PendingTrigger[] = []
     const ignoreThrough = monitored.ignoreCommentsThrough
     const ignoreUndated = monitored.baselineObservationPending
     for (const comment of detail.comments) {
-        const nodeKey = commentKey(detail, comment)
+        const nodeKey = commentKey(post, comment)
         if (monitored.seenComments.has(nodeKey)) continue
         monitored.seenComments.add(nodeKey)
         const occurredAt = timestampOf(comment.createdAt)
@@ -223,9 +225,9 @@ export function discoverCommentTriggers(
             continue
         }
         triggers.push({
-            key: triggerKey(kind, detail, nodeKey),
+            key: triggerKey(kind, post, nodeKey),
             kind,
-            post: detail,
+            post,
             commentKey: nodeKey,
             occurredAt,
             detectedAt: options.detectedAt
