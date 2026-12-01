@@ -1,5 +1,6 @@
 ## 2026-12-01 version:0.4.0
 
+- pending: 配置页改从 ChatLuna 公共包 `@chatluna/runtime-ui` 引入配置文档、状态和操作类型。
 - pending: 插件配置、使用指南、运行状态和日志统一使用「评论互动」名称。
 - pending: WebUI 页首统一显示 LivingDiary，插件配置沿用 LivingMemory 的分组样式和响应式目录，支持跳转到对应配置项。
 - pending: 空间指令和四个对话工具分别采用 ChatLuna 原生权限，移除旧 `allowUserIds`。所有手动指令默认要求 3 级，四个对话工具默认要求 2 级。媒体编号绑定框架授权的执行人和会话，评论互动对象仍由插件设置。

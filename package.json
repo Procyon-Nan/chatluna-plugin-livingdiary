@@ -69,7 +69,7 @@
     "devDependencies": {
         "@chatluna/engine-character": "*",
         "@chatluna/permission": "*",
-        "@chatluna/runtime-webui": "*",
+        "@chatluna/runtime-ui": "*",
         "@chatluna/session": "*",
         "@chatluna/storage-files": "*",
         "@chatluna/tool": "*",
