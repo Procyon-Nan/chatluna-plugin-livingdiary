@@ -1,5 +1,6 @@
 ## 2026-12-01 version:0.5.0
 
+- pending: 修复 WebUI 页签入场动画触发外层滚动条闪现和页面抖动的问题。
 - pending: WebUI 页签内容切换时沿用 LivingMemory 的淡入上移动画，尊重系统的减少动态效果设置。
 - pending: WebUI 页头与 LivingMemory 对齐，标题按控件高度垂直居中，与分页栏间隔 1rem。
 - 615a812: 配置页改从 ChatLuna 公共包 `@chatluna/runtime-ui` 引入配置文档、状态和操作类型。

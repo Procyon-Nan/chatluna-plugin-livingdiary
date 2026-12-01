@@ -21,7 +21,7 @@ export function LivingDiaryPage() {
     }
 
     return (
-        <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="h-full min-h-0 min-w-0 gap-0">
+        <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="h-full min-h-0 min-w-0 gap-0 overflow-y-clip">
             <header className="shrink-0 bg-glass-page px-(--page-gutter) pt-(--page-gutter) pb-3">
                 <h1 className="flex min-h-(--control-height) items-center text-xl font-semibold">LivingDiary</h1>
                 <div className="mt-4 flex items-center justify-between gap-2">
