@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useConnection, useLive, useTranslate } from '@chatluna/ui-client/client'
-import { Alert, Button, EmptyState, PageHeader, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@chatluna/ui-kit'
+import { Alert, Button, EmptyState, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@chatluna/ui-kit'
 import { Journal } from './journal.tsx'
 import { Settings } from './settings.tsx'
 import { Guide } from './guide.tsx'
@@ -22,15 +22,15 @@ export function LivingDiaryPage() {
 
     return (
         <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="h-full min-h-0 min-w-0 gap-0">
-            <div className="flex shrink-0 flex-col gap-5 bg-glass-page px-(--page-gutter) pt-(--page-gutter) pb-3">
-                <PageHeader title="LivingDiary" />
-                <div className="flex items-center justify-between gap-2">
+            <header className="shrink-0 bg-glass-page px-(--page-gutter) pt-(--page-gutter) pb-3">
+                <h1 className="flex min-h-(--control-height) items-center text-xl font-semibold">LivingDiary</h1>
+                <div className="mt-4 flex items-center justify-between gap-2">
                     <TabsList activateOnFocus aria-label="LivingDiary" className="min-w-0 justify-start overflow-x-auto">
                         {tabs.map(key => <TabsTrigger key={key} value={key}>{t(`tab.${key}`)}</TabsTrigger>)}
                     </TabsList>
                     {tab === 'settings' && <div ref={setSettingsActions} className="flex shrink-0 gap-2" />}
                 </div>
-            </div>
+            </header>
             {tabs.map(key => (
                 <React.Activity key={key} mode={key === tab ? 'visible' : 'hidden'}>
                     <TabsContent value={key} keepMounted className="ld-page flex min-h-0 min-w-0 flex-col overflow-y-auto px-(--page-gutter) pt-4 pb-(--page-gutter) text-base">
