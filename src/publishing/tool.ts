@@ -3,8 +3,6 @@ import type {} from '@chatluna/tool'
 import type { ChatMessage } from '@chatluna/message'
 import { fileRefTableOf } from '@chatluna/transform'
 import Schema from 'schemastery'
-import { requireRequester } from '../access.js'
-import type { Config } from '../config.js'
 import type { QzoneManager } from '../qzone/manager.js'
 import { publishPost, type PublishInput } from './publish.js'
 import { isMediaRef } from './media.js'
@@ -18,7 +16,7 @@ function filesOf(agent: object | undefined) {
     return fileRefTableOf((session as { messages(): readonly ChatMessage[] }).messages())
 }
 
-export function registerPublishTool(ctx: Context, config: Config, qzone: Pick<QzoneManager, 'publish'>) {
+export function registerPublishTool(ctx: Context, qzone: Pick<QzoneManager, 'publish'>) {
     ctx.tools.define<PublishInput>({
         name: 'qzone_publish',
         description: 'Publish one post to the bot’s QQ Space for the requesting user. Write the requested caption and pass images and MP4 videos together. Use refs from <img ref="…"/> and <video ref="…"/> to upload the original files; previews and covers are not upload inputs. Media URLs are also accepted.',
@@ -28,9 +26,8 @@ export function registerPublishTool(ctx: Context, config: Config, qzone: Pick<Qz
             images: Schema.array(Schema.string()).description('Up to 9 image refs such as i121cad from this conversation, or image addresses. Prefer refs; calling look to obtain a URL is unnecessary. Each image is limited to 32 MiB.'),
             videos: Schema.array(Schema.string()).description('MP4 video refs from this conversation, or original video URLs. Prefer refs and preserve the requested order. Each video is limited to 128 MiB; do not use cover images or player-page URLs.')
         }),
-        traits: { effect: 'write', parallel: false, background: false },
-        async run(input, call) {
-            requireRequester(call, config.allowUserIds)
+        traits: { authority: 'user', effect: 'write', parallel: false, background: false },
+        run(input, call) {
             const files = input.images?.some(isMediaRef) || input.videos?.some(isMediaRef) ? filesOf(call.agent) : undefined
             return publishPost(ctx, qzone, input, call.signal, files)
         }

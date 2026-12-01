@@ -27,7 +27,7 @@ export function apply(ctx: Context, config: Config) {
 
     ctx.plugin({
         name: 'livingdiary-commands',
-        inject: ['koishi'],
+        inject: ['koishi', 'permissions'],
         apply: ctx => registerCommands(ctx, config, qzone, reports, stopping.signal)
     })
     ctx.inject(['model', 'database'], scope => {
@@ -44,9 +44,10 @@ export function apply(ctx: Context, config: Config) {
         inject: ['satori', 'presets', 'prompt', 'chatluna', 'ai'],
         apply: ctx => registerAutoInteraction(ctx, config, qzone, reports)
     })
-    ctx.inject(['tools'], scope => {
-        registerFeedTool(scope, config, qzone)
-        registerDeleteTool(scope, config, qzone, stopping.signal)
-        if (config.enablePublishTool) registerPublishTool(scope, config, qzone)
+    ctx.inject(['tools', 'permissions'], scope => {
+        // 子插件在框架注册通用工具权限后加载，使两个查看工具的具体等级生效。
+        scope.plugin(ctx => { registerFeedTool(ctx, config, qzone) })
+        registerDeleteTool(scope, qzone, stopping.signal)
+        if (config.enablePublishTool) registerPublishTool(scope, qzone)
     })
 }

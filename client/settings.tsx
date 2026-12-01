@@ -4,7 +4,7 @@ import { Alert, Button, ButtonLabel, Skeleton } from '@chatluna/ui-kit'
 import { SaveIcon, Undo2Icon } from 'lucide-react'
 import { toast, useAction, useLive, useLocale, useTranslate } from '@chatluna/ui-client/client'
 import { deepEqual, SchemaForm, useFormValidation } from '@chatluna/ui-schema-form/client'
-import type { PluginDocument } from '@chatluna/runtime-webui'
+import type {} from '@chatluna/runtime-webui'
 
 export function Settings({ actions }: { actions: HTMLDivElement | null }) {
     const t = useTranslate('livingdiary')
@@ -20,6 +20,7 @@ function InstanceForm({ id, actions }: { id: string; actions: HTMLDivElement | n
     const { active: locale } = useLocale()
     const runtime = useLive('plugins.runtime', { id, locale })
     const document = useLive('plugins.document', { id })
+    type PluginDocument = NonNullable<typeof document.data>
     const validation = useFormValidation()
     const [draft, setDraft] = React.useState<{ base: PluginDocument; values: PluginDocument['values'] }>()
 

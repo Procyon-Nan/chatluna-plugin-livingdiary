@@ -67,7 +67,7 @@ export class QzoneManager {
     readonly #rebind: RebindController
     readonly #deps: QzoneManagerDeps
     #client: QzoneClient | null = null
-    #pendingGrant?: Promise<QzoneCookieGrant>
+    #pendingGrant: Promise<QzoneCookieGrant> | undefined
     #closed = false
 
     constructor(deps: QzoneManagerDeps) {

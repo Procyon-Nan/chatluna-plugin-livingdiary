@@ -18,7 +18,7 @@ type RunDigest = (trigger: DailyDigestTrigger, signal: AbortSignal, startedAt: D
 
 export class DailyDigestRuntime {
     readonly #controller = new AbortController()
-    #inFlight?: Promise<DailyDigestReport>
+    #inFlight: Promise<DailyDigestReport> | undefined
     #timer?: ReturnType<typeof setTimeout>
 
     constructor(

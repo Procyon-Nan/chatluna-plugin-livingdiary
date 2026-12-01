@@ -3,10 +3,15 @@ import { createServer } from 'node:http'
 import test from 'node:test'
 import { Context } from 'cordis'
 import * as diary from '../lib/index.js'
+import Database from '@cordisjs/plugin-database'
+import SQLite from '@cordisjs/plugin-database-sqlite'
+import Koishi, { Session } from 'koishi'
 import Tools from '@chatluna/tool'
 import Permissions from '@chatluna/permission'
 import { QzoneClient } from 'qzone-sdk'
 import { fileRefTableOf } from '@chatluna/transform'
+import { registerCommands } from '../lib/commands/index.js'
+import { QzoneManager } from '../lib/qzone/manager.js'
 import { registerPublishTool } from '../lib/publishing/tool.js'
 import { publishPost } from '../lib/publishing/publish.js'
 
@@ -19,9 +24,8 @@ test('对话两图两视频的原文件经真实 SDK 组成一条动态，缺项
     }
     const clip = marker => Buffer.from([0,0,0,16,102,116,121,112,105,115,111,109,0,0,0,marker])
     const originals = { 'a.png': photo(16), 'b.png': photo(32), 'a.mp4': clip(1), 'b.mp4': clip(2) }
-    let downloads = 0, scans = 0, reads = 0
+    let scans = 0
     const server = createServer((req, res) => {
-        downloads++
         assert.equal(req.url, '/a.mp4')
         res.end(originals['a.mp4'])
     })
@@ -36,8 +40,7 @@ test('对话两图两视频的原文件经真实 SDK 组成一条动态，缺项
     ]
     const messages = [{ role: 'user', content: [{ type: 'envelope', content: blocks.slice(0, 3), quoted: { content: [blocks[3]] } }] }]
     const files = fileRefTableOf(messages)
-    const subject = { source: 'chat', platform: 'onebot', user: '23' }
-    const call = { principal: {source: 'chat', subject, wakingPrincipals: [subject]},
+    const call = {
         agent: {options: {conversationKey: 'current'}, session: {messages() { scans++; return messages }}},
         signal: new AbortController().signal }
     for (const scenario of ['complete', 'formatted-content', 'missing-video', 'upload-failed']) {
@@ -83,20 +86,15 @@ test('对话两图两视频的原文件经真实 SDK 组成一条动态，缺项
             ]})
         }})
         const ctx = { tools: {define(value) {tool = value}}, logger: {warn() {}}, get() { return {async getTempFile(key) {
-            reads++
             assert.ok(Object.hasOwn(originals, key), key)
             return {name: key, size: originals[key].length, data: originals[key]}
         }} } }
-        registerPublishTool(ctx, {allowUserIds: ['23']}, {publish: request => client.publishPost(request)})
+        registerPublishTool(ctx, {publish: request => client.publishPost(request)})
         try {
-            const before = [reads, scans, downloads]
-            const denied = {...subject, user: '24'}
-            await assert.rejects(tool.run(input, {...call, principal: {source: 'chat', subject: denied, wakingPrincipals: [denied]}}), /白名单/)
-            assert.deepEqual([reads, scans, downloads], before)
-            assert.equal(requests.length, 0)
+            const previousScans = scans
             const result = await tool.run(input, call)
             assert.equal(result.outcome, {complete: 'verified', 'formatted-content': 'verified', 'missing-video': 'accepted', 'upload-failed': 'failed'}[scenario], JSON.stringify({result, requests}))
-            assert.equal(scans, before[1] + 1)
+            assert.equal(scans, previousScans + 1)
             assert.deepEqual(uploadedVideos, [originals['a.mp4'], originals['b.mp4']])
             assert.equal(submits, scenario === 'upload-failed' ? 0 : 1)
             if (scenario !== 'upload-failed') assert.deepEqual(uploadedImages, [['a.png', originals['a.png']], ['b.png', originals['b.png']]])
@@ -184,9 +182,8 @@ test('工具按当前会话 ref 读取原图，引用、多种数据形式和直
             return { name: 'stored.png', data: Buffer.from('original') }
         } }
     } }
-    registerPublishTool(ctx, { allowUserIds: ['23'] }, { async publish(request) { writes.push(request); return { outcome: 'verified' } } })
-    const subject = { source: 'chat', platform: 'onebot', user: '23' }
-    const call = { principal: { source: 'chat', subject, wakingPrincipals: [subject] },
+    registerPublishTool(ctx, { async publish(request) { writes.push(request); return { outcome: 'verified' } } })
+    const call = {
         agent: { options: { conversationKey: 'current' }, session: { messages() { scans++; return messages } } },
         signal: new AbortController().signal }
     const images = [stored, inline, uri, remote].map(block => table.refOf(block))
@@ -199,14 +196,6 @@ test('工具按当前会话 ref 读取原图，引用、多种数据形式和直
     ])
     assert.deepEqual(reads, ['original', 'original'])
     assert.equal(downloads, 1)
-    const other = { ...subject, user: '24' }
-    await assert.rejects(tool.run({ content: '', images }, {
-        ...call, principal: { source: 'chat', subject: other, wakingPrincipals: [other] }
-    }), /白名单/)
-    assert.equal(scans, 1)
-    assert.equal(reads.length, 2)
-    assert.equal(downloads, 1)
-    assert.equal(writes.length, 1)
     const withoutAgent = { ...call, agent: undefined }
     assert.equal((await tool.run({ content: '', images: [url] }, withoutAgent)).outcome, 'verified')
     assert.equal((await tool.run({ content: '', images: [images[0]] }, withoutAgent)).outcome, 'failed')
@@ -279,69 +268,108 @@ test('长正文原样进入 SDK 发布请求，接口拒绝时返回失败且只
     }
 })
 
-test('工具常驻目录，发帖时按本次请求者授权，并遵守框架的工具权限', async t => {
+test('同一账号的手动发布与工具代发独立授权，拒绝时不读取配图或取票', async t => {
     const ctx = new Context()
     t.after(() => ctx.fiber.dispose())
-    await ctx.plugin(Permissions, { rules: [] })
+    await ctx.plugin(Database)
+    await ctx.plugin(SQLite, { path: ':memory:' })
+    await ctx.plugin(Permissions, { authority: 2 })
+    await ctx.plugin(Koishi)
     await ctx.plugin(Tools)
-    ctx.permissions.asker(question => ({ answer: 'once', by: question.approver.user, actor: question.approver }))
-    const writes = []
-    const plugin = await ctx.plugin({ inject: ['tools'], apply(scope) {
-        registerPublishTool(scope, { allowUserIds: ['Alice'] }, {
-            async publish(post) { writes.push(post.content); return { outcome: 'verified' } }
-        })
+    const effects = []
+    ctx.provide('chatluna_storage', { async getTempFile(id) {
+        effects.push(id)
+        return { name: 'a.png', size: 1, data: Buffer.from([1]) }
     } })
-    const entry = () => ctx.tools.catalog().find(item => item.definition.name === 'qzone_publish')
-    const definition = entry().definition
-    const run = (speakers, args = {}, actor) => {
-        const wakes = speakers.filter(s => s.addressed).map(s => ({ platform: 'onebot', source: 'chat', ...s }))
-        const subject = wakes.length === 1 ? wakes[0] : undefined
-        return ctx.tools.execute({ name: 'qzone_publish', args: { content: 'Hello', ...args }, actor,
-            principal: { turnId: 'turn', routeId: 'onebot:test', source: wakes.length > 1 ? 'mixed' : 'chat', wakingPrincipals: wakes,
-                subject, mixed: wakes.length > 1, contextTainted: speakers.length > wakes.length },
-            location: { platform: 'onebot' } })
-    }
-    const alice = { user: 'Alice', addressed: true }, bob = { user: 'Bob', addressed: true }
-    const denied = async (...args) => {
-        const result = await run(...args)
-        assert.equal(result.ok, false)
-        if (!['INVALID_SUBJECT', 'PERMISSION_DENIED'].includes(result.error.code)) assert.match(result.error.message, /白名单/)
-    }
+    const qzone = new QzoneManager({
+        logger: ctx.logger, rebind: {},
+        acquire: async () => { effects.push('cookie'); return { cookies: 'uin=o123', accountId: '123' } },
+        createClient: () => ({ publishPost: async () => { effects.push('post'); return { outcome: 'verified' } }, close() {} })
+    })
+    t.after(() => qzone.close())
+    registerCommands(ctx, { feedsDefaultLimit: 5 }, qzone, {}, new AbortController().signal)
+    registerPublishTool(ctx, qzone)
+    const bot = { ctx, platform: 'onebot', selfId: '123', toJSON: () => ({}) }
+    const user = '42'
+    const session = new Session(bot, { type: 'message', platform: bot.platform, selfId: bot.selfId,
+        user: { id: user }, channel: { id: user, type: 1 }, message: { id: '1' } })
+    const command = async () => (await session.execute('qzone.publish 图<img src="storage://photo"/>', true)).join('')
+    const tool = () => ctx.tools.execute({ name: 'qzone_publish', args: { content: '图', images: ['storage://photo'] },
+        actor: { platform: bot.platform, user, isDirect: true } })
+    assert.match(await command(), /3 级权限/)
+    assert.deepEqual(effects, [])
+    assert.equal((await tool()).value.outcome, 'verified')
+    assert.deepEqual(effects.splice(0), ['photo', 'cookie', 'post'])
+    await ctx.permissions.setLevel(bot.platform, user, 3)
+    const denyTool = ctx.permissions.rule({ permission: 'tool:qzone_publish', effect: 'deny' })
+    assert.equal((await tool()).error.code, 'PERMISSION_DENIED')
+    assert.match(await command(), /发布成功/)
+    assert.deepEqual(effects.splice(0), ['photo', 'cookie', 'post'])
 
-    await denied([bob])
-    await denied([bob, { user: 'Alice' }], { for: 'Alice' })
-    await denied([], {}, { platform: 'onebot', user: 'Alice' })
-    await denied([{ ...alice, platform: 'discord' }])
-    await denied([alice, bob], { for: 'Alice' })
-    await denied([alice, { user: 'Bob' }], { for: 'Bob' })
-    await denied([alice, { user: 'Bob' }], { for: 'Bob' }, { platform: 'onebot', user: 'Alice' })
-    assert.deepEqual(writes, [])
-    assert.equal((await run([alice, { user: 'Bob' }])).value.outcome, 'verified')
-    const content = '  ' + '完整正文🌙'.repeat(30) + '\n\n  第二段  正文\t\n '
-    assert.equal((await run([alice], { for: 'Alice', content })).value.outcome, 'verified')
-    ctx.permissions.rule({ id: 'deny-publish', permission: 'tool:qzone_publish', effect: 'deny' })
-    assert.equal((await run([alice])).ok, false)
-    assert.deepEqual(writes, ['Hello', content])
-    assert.equal(entry().definition, definition)
-    await plugin.dispose()
-    assert.equal(entry(), undefined)
+    denyTool()
+    await ctx.permissions.setLevel(bot.platform, user, 1)
+    const when = { kind: 'scope', field: 'user', values: [user] }
+    ctx.permissions.rule({ permission: 'tool:qzone_publish', when, effect: 'allow' })
+    assert.match(await command(), /权限/)
+    assert.deepEqual(effects, [])
+    assert.equal((await tool()).value.outcome, 'verified')
+    assert.deepEqual(effects.splice(0), ['photo', 'cookie', 'post'])
+    const unattached = new Session(bot, session.event)
+    const result = await ctx.$commander.get('qzone.publish').execute({ session: unattached, args: [[]] })
+    assert.match(result, /缺少用户身份/)
+    assert.deepEqual(effects, [])
 })
 
-test('发布开关独立于白名单：空名单时目录可见但不能发帖，关闭后没有工具', async t => {
+test('工具接受框架审批和续跑身份，策略撤销后续跑不能发布', async t => {
+    const ctx = new Context()
+    t.after(() => ctx.fiber.dispose())
+    await ctx.plugin(Permissions)
+    await ctx.plugin(Tools)
+    const writes = []
+    registerPublishTool(ctx, { publish: async ({ content }) => { writes.push(content); return { outcome: 'verified' } } })
+    const place = { platform: 'onebot', route: 'group:1', isDirect: false }
+    const subject = { ...place, user: '42' }
+    const publish = (source, content) => ctx.tools.execute({ name: 'qzone_publish', args: { content },
+        principal: { turnId: content, source, routeId: place.route, subject, mixed: false,
+            contextTainted: false, wakingPrincipals: [{ ...subject, source }] }, location: place })
+    let answer = 'reject'
+    const approvals = []
+    ctx.permissions.asker(question => { approvals.push(question.mode); return { answer, by: 'owner' } })
+    const ask = ctx.permissions.rule({ permission: 'tool:qzone_publish', effect: 'ask' })
+    assert.equal((await publish('chat', 'reject')).error.code, 'PERMISSION_DENIED')
+    answer = 'once'
+    assert.equal((await publish('chat', 'approved')).value.outcome, 'verified')
+    assert.deepEqual(approvals, ['approve', 'approve'])
+    ask()
+    assert.equal((await publish('subagent', 'continued')).value.outcome, 'verified')
+    ctx.permissions.rule({ permission: 'tool:qzone_publish', effect: 'deny' })
+    assert.equal((await publish('subagent', 'revoked')).error.code, 'PERMISSION_DENIED')
+    assert.deepEqual(writes, ['approved', 'continued'])
+})
+
+test('空间工具跟随权限服务启停，发布开关只控制发布工具', async t => {
     const ctx = new Context()
     t.after(() => ctx.fiber.dispose())
     ctx.provide('satori', { bots: [] })
     await ctx.plugin(Tools)
-    const entry = () => ctx.tools.catalog().find(tool => tool.definition.name === 'qzone_publish')
     const plugin = await ctx.plugin(diary)
-    assert.ok(entry())
-    const result = await ctx.tools.execute({ name: 'qzone_publish', args: { content: 'Hello' },
-        location: { platform: 'onebot' }, principal: { source: 'chat', subject: { user: 'Alice', platform: 'onebot' }, wakingPrincipals: [{ user: 'Alice', platform: 'onebot', source: 'chat' }] } })
-    assert.equal(result.ok, false)
-    assert.match(result.error.message, /白名单/)
+    const tools = () => ctx.tools.catalog().map(entry => entry.definition).filter(d => d.name.startsWith('qzone_'))
+    assert.deepEqual(tools(), [])
+    const permission = await ctx.plugin(Permissions)
+    assert.equal(tools().length, 4)
+    assert.ok(tools().every(d => d.traits.authority === 'user'))
+    const tiers = Object.fromEntries(ctx.permissions.definitions()
+        .filter(entry => entry.name.startsWith('tool:qzone_'))
+        .map(entry => [entry.name, entry.default.allow]))
+    assert.deepEqual(tiers, {
+        'tool:qzone_publish': 2, 'tool:qzone_delete': 2, 'tool:qzone_list_feeds': 2, 'tool:qzone_read_media': 2
+    })
+    await permission.dispose()
+    assert.deepEqual(tools(), [])
     await plugin.dispose()
-    await ctx.plugin(diary, { enablePublishTool: false, allowUserIds: ['Alice'] })
-    assert.equal(entry(), undefined)
+    await ctx.plugin(Permissions)
+    await ctx.plugin(diary, { enablePublishTool: false })
+    assert.deepEqual(tools().map(d => d.name).sort(), ['qzone_delete', 'qzone_list_feeds', 'qzone_read_media'])
 })
 
 test('发布命令与工具共用图片读取；整批成功后只提交一次，不重发结果未知的写入', async t => {

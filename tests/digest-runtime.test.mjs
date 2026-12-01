@@ -64,9 +64,9 @@ test('卸载会等待在途任务；已发布的结果仍返回给发起方，�
     assert.equal(reports.digest, previous)
 })
 
-test('关闭定时后仍可手动写日记；先验证发起人，空记忆不调用模型或发布', async () => {
+test('关闭定时后仍可手动写日记；空记忆不调用模型或发布', async () => {
     const { registerDailyDigest } = await import('../lib/daily-digest/index.js')
-    const config = { allowUserIds: ['123'], personaPresetId: 'p', mainModel: '@small', digestMemoryLimit: 50, enableDailyDigest: false }
+    const config = { personaPresetId: 'p', mainModel: '@small', digestMemoryLimit: 50, enableDailyDigest: false }
     const reports = { digest: null }
     let action, stop, reads = 0
     const ctx = {
@@ -81,15 +81,13 @@ test('关闭定时后仍可手动写日记；先验证发起人，空记忆不�
         command(name, _description, options) {
             assert.equal(name, 'qzone.digest')
             assert.equal(options.owner, 'livingdiary')
-            return { action(fn) { action = fn } }
+            return { before() { return this }, action(fn) { action = fn } }
         }
     }
     registerDailyDigest(ctx, config, { publishDiary: assert.fail }, reports, {
         save: assert.fail, beginPublication: assert.fail, finishPublication: assert.fail
     })
-    assert.match(await action({ session: { platform: 'discord', userId: '123' } }), /未授权/)
-    assert.equal(reads, 0)
-    assert.match(await action({ session: { platform: 'onebot', userId: '123' } }), /当日无记忆/)
+    assert.match(await action(), /当日无记忆/)
     assert.equal(reads, 1)
     assert.equal(reports.digest.trigger, 'manual')
     assert.equal(reports.digest.result, 'skipped-empty')

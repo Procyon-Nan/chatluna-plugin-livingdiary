@@ -3,7 +3,7 @@ import { readableError } from '../publishing/publish.js'
 import { QzoneWriteAuthError, type QzoneManager } from './manager.js'
 
 export const MAX_RECENT = 10
-export interface DeleteInput { id?: string; recent?: number }
+export interface DeleteInput { id?: string | undefined; recent?: number | undefined }
 type DeletionService = Pick<QzoneManager, 'listFeedPage' | 'deleteOwnPost'>
 type Target = string | QzonePost
 const idOf = (target: Target) => typeof target === 'string' ? target : target.id
@@ -18,7 +18,7 @@ export async function deletePosts(qzone: DeletionService, { id, recent }: Delete
         let cursor: string | null = null
         do {
             signal.throwIfAborted()
-            const page = await qzone.listFeedPage({ scope: 'self', limit: recent - posts.size, cursor: cursor ?? undefined, signal })
+            const page = await qzone.listFeedPage({ scope: 'self', limit: recent - posts.size, ...(cursor && { cursor }), signal })
             for (const post of page.items) {
                 posts.set(post.key, post)
                 if (posts.size === recent) break

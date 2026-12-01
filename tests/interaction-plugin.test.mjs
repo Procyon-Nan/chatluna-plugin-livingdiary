@@ -68,7 +68,7 @@ test('真实模型调度：无需 LivingMemory，按空间人设与互动模型�
     }
     const reports = { digest: null, interaction: null }
     const config = Config({
-        allowUserIds: ['300'], interactionAllowUserIds: ['200'], personaPresetId: 'space',
+        interactionAllowUserIds: ['200'], personaPresetId: 'space',
         mainModel: 'local:diary', subModel: 'local:social', enableFriendPostComment: true,
         interactionMonitorPostLimit: 0, interactionPollIntervalMinutes: 1
     })

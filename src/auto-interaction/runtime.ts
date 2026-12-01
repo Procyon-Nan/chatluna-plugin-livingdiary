@@ -113,7 +113,7 @@ export class AutoInteractionRuntime {
     #selfWatermark: FeedWatermark | null = null
     // 去重仅覆盖本次好友 Feed 翻页，完成后由水位接管。
     readonly #friendScanKeys = new Set<string>()
-    #inFlight?: Promise<void>
+    #inFlight: Promise<void> | undefined
     #friendFeedCursor: string | undefined
     #friendFeedCandidateWatermark: FeedWatermark | null = null
     #botId: string | null = null
@@ -376,7 +376,9 @@ export class AutoInteractionRuntime {
             if (cursor) visited.add(cursor)
             let page: FeedPage
             try {
-                page = await this.#deps.listFeedPage({ scope: 'friends', limit: FEED_PAGE_SIZE, cursor, signal: this.#controller.signal })
+                page = await this.#deps.listFeedPage({
+                    scope: 'friends', limit: FEED_PAGE_SIZE, ...(cursor && { cursor }), signal: this.#controller.signal
+                })
             } catch (error) {
                 // SDK 的分页游标会被淘汰。重扫仍沿用已处理的动态键，直至到达上次水位。
                 if (cursor && error instanceof QzoneValidationError) this.#friendFeedCursor = undefined

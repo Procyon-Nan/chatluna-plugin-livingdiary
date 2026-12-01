@@ -1,7 +1,6 @@
 import { h } from '@satorijs/core'
 import type { Context } from 'cordis'
-import type {} from 'koishi'
-import { isUserAllowed } from '../access.js'
+import { qzoneCommand } from '../commands/index.js'
 import type { Config } from '../config.js'
 import type { QzoneManager } from '../qzone/manager.js'
 import type { RuntimeReports } from '../status.js'
@@ -30,13 +29,10 @@ export function registerDailyDigest(ctx: Context, config: Config, qzone: Pick<Qz
 
     ctx.plugin({
         name: 'livingdiary-digest-command',
-        inject: ['koishi'],
+        inject: ['koishi', 'permissions'],
         apply(ctx) {
-            ctx.command('qzone.digest', '根据今天的记忆写一篇空间日记', { owner: 'livingdiary' })
-                .action(async ({ session }) => {
-                    if (!isUserAllowed(session?.userId, config.allowUserIds, session?.platform)) {
-                        return '未授权：你的账号不在 allowUserIds 白名单中。'
-                    }
+            qzoneCommand(ctx, 'qzone.digest', '根据今天的记忆写一篇空间日记')
+                .action(async () => {
                     if (missing.length) return `请先在插件配置中设置${missing.join('、')}。`
                     try {
                         const task = runtime.run('manual')

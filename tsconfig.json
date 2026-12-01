@@ -3,6 +3,8 @@
     "compilerOptions": {
         "emitDeclarationOnly": false,
         "noEmitOnError": true,
+        "types": ["node", "@cordisjs/unyaml/types"],
+        "exactOptionalPropertyTypes": true,
         "rootDir": "src",
         "outDir": "lib"
     },

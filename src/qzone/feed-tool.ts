@@ -2,7 +2,6 @@ import type { Context } from 'cordis'
 import type {} from '@chatluna/tool'
 import type { QzonePost } from 'qzone-sdk'
 import Schema from 'schemastery'
-import { requireRequester } from '../access.js'
 import { FEEDS_LIMIT_MAX, type Config } from '../config.js'
 import type { QzoneManager } from './manager.js'
 import { registerFeedMedia, type MediaRef } from './feed-media.js'
@@ -31,25 +30,26 @@ function summarizePost(post: QzonePost, remember: MediaRef) {
     }
 }
 
-export function registerFeedTool(ctx: Context, config: Pick<Config, 'allowUserIds' | 'feedsDefaultLimit'>,
+export function registerFeedTool(ctx: Context, config: Pick<Config, 'feedsDefaultLimit'>,
     qzone: Pick<QzoneManager, 'listFeedPage'>) {
-    const refsFor = registerFeedMedia(ctx, config.allowUserIds)
+    const refsFor = registerFeedMedia(ctx)
+    const description = '查看机器人自己的动态、好友动态流或指定 QQ 的主页。仅知道昵称时询问 QQ 号；用昵称、时间及内容介绍动态，key 区分每条动态，原始 id 可在同一相册的多次上传中重复，authorId 是作者 QQ 号。'
+    ctx.permissions.define('tool:qzone_list_feeds', { allow: 2, description })
     ctx.tools.define({
         name: 'qzone_list_feeds',
         description: 'Read Qzone posts for the current requester. Supply exactly one of scope or userId. ' +
             'If only a nickname is known, ask for the QQ number. Describe posts by nickname, time and content; ' +
             'key identifies each post, including separate album uploads with the same raw id. authorId is the QQ account. Media is in post order. Call qzone_read_media with ref to inspect the file, or coverRef for its cover. The friends feed follows Qzone order.',
-        locales: { zh: { description: '查看机器人自己的动态、好友动态流或指定 QQ 的主页。仅知道昵称时询问 QQ 号；用昵称、时间及内容介绍动态，key 区分每条动态，原始 id 可在同一相册的多次上传中重复，authorId 是作者 QQ 号。' } },
+        locales: { zh: { description } },
         args: Schema.object({
             scope: Schema.union(['self', 'friends']).description('Use self for the bot or friends for its feed. Omit when supplying userId.'),
             userId: Schema.string().pattern(/^\d+$/).description('QQ number of the profile to read, instead of scope.'),
             limit: Schema.natural().min(1).max(FEEDS_LIMIT_MAX).description('Maximum posts to return; omit to use the configured page size.'),
             cursor: Schema.string().pattern(/\S/).description('For the next page, pass the previous nextCursor with the same target. Stop when null.')
         }),
-        traits: { effect: 'read', background: false },
+        traits: { authority: 'user', effect: 'read', background: false },
         async run({ scope, userId, limit = config.feedsDefaultLimit, cursor }, call) {
-            requireRequester(call, config.allowUserIds)
-            const page = await qzone.listFeedPage({ ...feedTarget(scope, userId), limit, cursor, signal: call.signal })
+            const page = await qzone.listFeedPage({ ...feedTarget(scope, userId), limit, ...(cursor && { cursor }), signal: call.signal })
             const remember = refsFor(call)
             return { items: page.items.map(post => summarizePost(post, remember)), nextCursor: page.nextCursor }
         }

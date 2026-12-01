@@ -1,8 +1,7 @@
 import type { Context } from 'cordis'
 import { h } from '@satorijs/core'
-import type {} from 'koishi'
+import type { Command } from 'koishi'
 import { FEEDS_LIMIT_MAX, type Config } from '../config.js'
-import { isUserAllowed } from '../access.js'
 import { publishPost, readableError } from '../publishing/publish.js'
 import type { QzoneService } from '../qzone/service.js'
 import type { RuntimeReports } from '../status.js'
@@ -47,17 +46,22 @@ export function extractPublishParts(elements: readonly h[]): PublishParts {
     return { content, imageUrls, videoUrls }
 }
 
+export function qzoneCommand<D extends string>(ctx: Context, declaration: D, description: string, options?: Command.Config) {
+    return ctx.command(declaration, description, { ...options, owner: 'livingdiary', authority: 3 })
+        .before(({ session }, ..._args) => {
+            // Koishi 在会话没有挂载用户记录时会跳过指令权限检查。
+            if (!session?.userId || !session.user) return '当前会话缺少用户身份，无法执行空间指令。'
+        })
+}
+
 export function registerCommands(ctx: Context, config: Config, service: QzoneService, reports: RuntimeReports, stopping: AbortSignal): void {
     const deleteCommand = createDeleteCommand(service, stopping)
-    const owner = 'livingdiary'
-    const denial = '未授权：你的账号不在 allowUserIds 白名单中。'
     const usage = '子指令：qzone.feeds 读取动态；qzone.publish 发布动态（可附图片和 MP4 视频）；qzone.delete 删除自己的动态；qzone.status 查看状态；qzone.digest 根据今天的记忆写日记（需 LivingMemory 和模型服务）。'
 
-    ctx.command('qzone', 'QQ 空间生活日记', { owner }).usage(usage).action(() => usage)
-    ctx.command('qzone.feeds [count:posint]', '读取 QQ 空间动态', { owner })
+    qzoneCommand(ctx, 'qzone', 'QQ 空间生活日记').usage(usage).action(() => usage)
+    qzoneCommand(ctx, 'qzone.feeds [count:posint]', '读取 QQ 空间动态')
         .option('target', '-t <qq:string> 读取指定 QQ 的公开动态，默认读取自己')
-        .action(async ({ session, options }, count) => {
-            if (!isUserAllowed(session?.userId, config.allowUserIds, session?.platform)) return denial
+        .action(async ({ options }, count) => {
             const limit = clampFeedCount(count, config.feedsDefaultLimit)
             try {
                 const target = options?.target
@@ -70,21 +74,15 @@ export function registerCommands(ctx: Context, config: Config, service: QzoneSer
                 return h.escape(readableError(error, '读取动态失败'))
             }
         })
-    ctx.command('qzone.publish <content:elements>', '发布动态到 QQ 空间（最多九张图片，可附 MP4 视频）', { owner })
-        .action(async ({ session }, content) => {
-            if (!isUserAllowed(session?.userId, config.allowUserIds, session?.platform)) return denial
+    qzoneCommand(ctx, 'qzone.publish <content:elements>', '发布动态到 QQ 空间（最多九张图片，可附 MP4 视频）')
+        .action(async (_, content) => {
             const parts = extractPublishParts(content ?? [])
             const result = await publishPost(ctx, service, { content: parts.content, images: parts.imageUrls, videos: parts.videoUrls })
             return h.escape(result.message)
         })
-    ctx.command('qzone.delete [id:string]', '删除机器人自己的 QQ 空间动态', { owner, checkUnknown: true, checkArgCount: true })
+    qzoneCommand(ctx, 'qzone.delete [id:string]', '删除机器人自己的 QQ 空间动态', { checkUnknown: true, checkArgCount: true })
         .option('recent', '--recent <数量:posint> 预览最近 1–10 条动态并确认删除')
-        .action(async ({ session, options }, id) => {
-            if (!session || !isUserAllowed(session.userId, config.allowUserIds, session.platform)) return denial
-            return h.escape(await deleteCommand({ id, recent: options?.recent }, session))
-        })
-    ctx.command('qzone.status', '查看 QQ 空间登录态', { owner })
-        .action(({ session }) => isUserAllowed(session?.userId, config.allowUserIds, session?.platform)
-            ? formatStatus(service.status(), reports)
-            : denial)
+        .action(async ({ session, options }, id) => h.escape(await deleteCommand({ id, recent: options?.recent }, session!)))
+    qzoneCommand(ctx, 'qzone.status', '查看 QQ 空间登录态')
+        .action(() => formatStatus(service.status(), reports))
 }

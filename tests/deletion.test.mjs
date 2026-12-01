@@ -5,6 +5,7 @@ import Database from '@cordisjs/plugin-database'
 import SQLite from '@cordisjs/plugin-database-sqlite'
 import Koishi from 'koishi'
 import { h, Session } from '@satorijs/core'
+import Permissions from '@chatluna/permission'
 import Tools from '@chatluna/tool'
 import { QzoneClient } from 'qzone-sdk'
 import { registerCommands } from '../lib/commands/index.js'
@@ -12,7 +13,7 @@ import { QzoneManager } from '../lib/qzone/manager.js'
 import { createDeleteCommand } from '../lib/commands/delete.js'
 import { registerDeleteTool } from '../lib/qzone/delete-tool.js'
 
-const config = { allowUserIds: ['23'], feedsDefaultLimit: 5 }
+const config = { feedsDefaultLimit: 5 }
 const subject = { user: '23', platform: 'onebot', channel: 'group', source: 'chat' }
 const routeId = 'onebot:group'
 
@@ -21,12 +22,13 @@ async function entrypoints(t, qzone, inbound) {
     t.after(() => ctx.fiber.dispose())
     await ctx.plugin(Database)
     await ctx.plugin(SQLite, { path: ':memory:' })
+    await ctx.plugin(Permissions, { authority: 3 })
     await ctx.plugin(Koishi)
     await ctx.plugin(Tools)
     const stopping = new AbortController()
     await ctx.plugin({ inject: ['tools', 'koishi'], apply(scope) {
         registerCommands(scope, config, qzone, {}, stopping.signal)
-        registerDeleteTool(scope, config, qzone, stopping.signal)
+        registerDeleteTool(scope, qzone, stopping.signal)
     } })
     let commandAnswer
     const bot = { ctx, selfId: '10001', platform: 'onebot', toJSON: () => ({}),
@@ -86,8 +88,6 @@ test('指令与工具使用 SDK 核验作者、真实时间和删除回执，只
     })
     t.after(() => manager.close())
     const api = await entrypoints(t, manager)
-    assert.match(await api.command('qzone.delete verified', '24'), /未授权/)
-    assert.match(await api.tool({ id: 'verified' }, { ...subject, user: '24' }), /白名单/)
     await api.command('qzone.delete')
     await api.command('qzone.delete --recent 11')
     await api.command('qzone.delete verified --recent 2')

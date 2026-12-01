@@ -5,7 +5,6 @@ import type {} from '@chatluna/ai-runtime'
 import type { ChatBlock } from '@chatluna/ai'
 import type { ToolCallContext } from '@chatluna/tool'
 import Schema from 'schemastery'
-import { requireRequester } from '../access.js'
 import { MediaReadError } from '../media.js'
 import { callModel } from '../model.js'
 import { asFile, downloadImage, downloadVideo } from './media-file.js'
@@ -16,9 +15,9 @@ export type MediaRef = (url: string, kind: Kind) => string | undefined
 const labels = { image: '动态原图', video: '视频原片', 'video-cover': '视频封面（静态图片）', 'share-cover': '分享卡片封面' }
 
 function owner(call: ToolCallContext) {
-    const subject = call.principal?.subject
-    const route = call.principal?.routeId ?? subject?.route
-    if (subject && route) return JSON.stringify([subject.platform, subject.user, route])
+    const subject = call.actor
+    const route = call.routeId ?? subject?.route
+    if (subject?.user && route) return JSON.stringify([subject.platform, subject.user, route])
 }
 
 async function readContent(ctx: Context, ref: string, source: Source, call: ToolCallContext): Promise<ChatBlock[]> {
@@ -52,16 +51,17 @@ async function readContent(ctx: Context, ref: string, source: Source, call: Tool
 }
 
 /** 编号绑定列表当时的文件地址，避免详情刷新后同一序号指向不同素材。 */
-export function registerFeedMedia(ctx: Context, allowUserIds: readonly string[]) {
+export function registerFeedMedia(ctx: Context) {
     const sources = new Map<string, Source>()
+    const description = '按动态列表中的编号查看原图、MP4 原片或静态封面。'
+    ctx.permissions.define('tool:qzone_read_media', { allow: 2, description })
     ctx.tools.define({
         name: 'qzone_read_media',
         description: 'Inspect one media ref returned by qzone_list_feeds for this requester. Use ref for the original image or MP4, coverRef for a still cover. Never infer video events from a cover.',
-        locales: { zh: { description: '按动态列表中的编号查看原图、MP4 原片或静态封面。' } },
+        locales: { zh: { description } },
         args: Schema.object({ ref: Schema.string().required().description('Exact ref or coverRef from the listed post.') }),
-        traits: { effect: 'read', background: false },
+        traits: { authority: 'user', effect: 'read', background: false },
         async run({ ref }, call) {
-            requireRequester(call, allowUserIds)
             const source = sources.get(ref)
             if (!source || source.owner !== owner(call) || source.expires <= Date.now()) {
                 throw new Error('媒体编号无效或已过期，请在当前会话重新查看动态。')

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Context } from 'cordis'
+import Permissions from '@chatluna/permission'
 import Tools from '@chatluna/tool'
 import * as diary from '../lib/index.js'
 import { registerFeedTool } from '../lib/qzone/feed-tool.js'
@@ -13,9 +14,10 @@ async function setup(t, listFeedPage, services = {}) {
     const ctx = new Context()
     t.after(() => ctx.fiber.dispose())
     for (const [key, value] of Object.entries(services)) ctx.provide(key, value)
+    await ctx.plugin(Permissions)
     await ctx.plugin(Tools)
-    await ctx.plugin({ inject: ['tools'], apply(scope) {
-        registerFeedTool(scope, { allowUserIds: ['123', '789'], feedsDefaultLimit: 7 }, { listFeedPage })
+    await ctx.plugin({ inject: ['tools', 'permissions'], apply(scope) {
+        registerFeedTool(scope, { feedsDefaultLimit: 7 }, { listFeedPage })
     } })
     return (args, who = principal, tool = name, routeId = 'group:1') =>
         ctx.tools.execute({ name: tool, args, principal: { ...who, routeId }, agentId: 'bot' })
@@ -46,16 +48,14 @@ test('动态工具保留好友流顺序、完整配文和动态引用，同一�
     assert.deepEqual((await run({ scope: 'friends', cursor: first.value.nextCursor })).value, { items: [], nextCursor: null })
     for (const args of [{ scope: 'self', limit: 1 }, { userId: '456', limit: 10 }]) assert.equal((await run(args)).ok, true)
     assert.deepEqual(queries, [
-        { scope: 'friends', limit: 7, cursor: undefined }, { scope: 'friends', limit: 7, cursor: 'next' },
-        { scope: 'self', limit: 1, cursor: undefined }, { scope: 'profile', userId: '456', limit: 10, cursor: undefined }
+        { scope: 'friends', limit: 7 }, { scope: 'friends', limit: 7, cursor: 'next' },
+        { scope: 'self', limit: 1 }, { scope: 'profile', userId: '456', limit: 10 }
     ])
 })
 
-test('未授权和无效查询不读取动态；游标失效不重读首页', async t => {
+test('无效查询不读取动态；游标失效不重读首页', async t => {
     const reads = []
     const run = await setup(t, query => { reads.push(query); throw new Error('分页游标已失效') })
-    const stranger = { ...subject, user: '456' }
-    assert.equal((await run({ scope: 'self' }, { ...principal, subject: stranger, wakingPrincipals: [stranger] })).ok, false)
     for (const args of [{}, { scope: 'friends', userId: '456' }, { scope: 'profile' }, { userId: '昵称' },
         { scope: 'self', cursor: '' }, ...[0, 11, 2.5].map(limit => ({ scope: 'self', limit }))]) {
         assert.equal((await run(args)).ok, false, JSON.stringify(args))
@@ -71,8 +71,14 @@ test('关闭发布后，插件仍注册前台只读动态工具', async t => {
     const ctx = new Context()
     t.after(() => ctx.fiber.dispose())
     ctx.provide('satori', { bots: [] })
+    await ctx.plugin(Permissions)
     await ctx.plugin(Tools)
     await ctx.plugin(diary, { enablePublishTool: false })
+    await ctx.permissions.setLevel(subject.platform, subject.user, 1)
+    for (const [tool, args] of [[name, { scope: 'self' }], ['qzone_read_media', { ref: 'media' }]]) {
+        const result = await ctx.tools.execute({ name: tool, args, principal })
+        assert.equal(result.error.code, 'PERMISSION_DENIED', tool)
+    }
     const definitions = ctx.tools.catalog().map(item => item.definition)
     const feed = definitions.find(tool => tool.name === name)
     assert.equal(feed.traits.effect, 'read')
@@ -80,6 +86,30 @@ test('关闭发布后，插件仍注册前台只读动态工具', async t => {
     assert.equal(definitions.find(tool => tool.name === 'qzone_read_media').traits.effect, 'read')
     assert.equal(definitions.find(tool => tool.name === 'qzone_delete').traits.effect, 'write')
     assert.ok(!definitions.some(tool => tool.name === 'qzone_publish'))
+})
+
+test('多人回合认领后产生的媒体编号属于框架核实的账号与原会话', async t => {
+    const ctx = new Context()
+    t.after(() => ctx.fiber.dispose())
+    await ctx.plugin(Permissions)
+    await ctx.plugin(Tools)
+    const location = { platform: 'onebot', route: 'group:1', isDirect: false }
+    const users = ['a', 'b'].map(user => ({ ...location, user, source: 'chat' }))
+    ctx.permissions.asker(question => {
+        assert.equal(question.mode, 'bind')
+        return { answer: 'once', by: 'b', actor: users[1] }
+    })
+    registerFeedTool(ctx, { feedsDefaultLimit: 1 }, { listFeedPage: async () => ({ nextCursor: null,
+        items: [{ author: {}, media: [{ kind: 'image', url: 'https://m.qpic.cn/test' }] }] }) })
+    const list = await ctx.tools.execute({ name, args: { scope: 'self' }, location,
+        principal: { turnId: 'mixed', routeId: location.route, source: 'mixed', mixed: true, wakingPrincipals: users } })
+    assert.ok(list.ok, JSON.stringify(list.error))
+    const { ref } = list.value.items[0].media[0]
+    assert.equal(typeof ref, 'string')
+    const read = actor => ctx.tools.execute({ name: 'qzone_read_media', args: { ref }, actor, routeId: actor.route })
+    assert.match((await read(users[0])).error.message, /编号无效/)
+    assert.match((await read({ ...users[1], route: 'group:2' })).error.message, /编号无效/)
+    assert.match((await read(users[1])).error.message, /请使用支持图片的对话模型/)
 })
 
 test('按原序编号读取原图、视频和独立封面，工具结果包含对应的模型文件块', async t => {
@@ -118,8 +148,6 @@ test('按原序编号读取原图、视频和独立封面，工具结果包含�
     caps.video = false
     assert.match((await read(media[2].ref)).error.message, /视频输入能力/)
     assert.match((await read(media[1].ref, principal, 'group:2')).error.message, /编号无效/)
-    const other = { ...subject, user: '124' }
-    assert.match((await read(media[1].ref, { ...principal, subject: other, wakingPrincipals: [other] })).error.message, /白名单/)
     const allowed = { ...subject, user: '789' }
     assert.match((await read(media[1].ref, { ...principal, subject: allowed, wakingPrincipals: [allowed] })).error.message, /编号无效/)
     const later = Date.now() + 16 * 60_000
