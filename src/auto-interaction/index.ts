@@ -16,7 +16,7 @@ export function registerAutoInteraction(ctx: Context, config: Config, qzone: Qzo
     const model = config.subModel.trim()
     const enabled = config.enableFriendPostComment || monitorLimit > 0
     const allow = normalizeInteractionAllowList(config.interactionAllowUserIds)
-    if (allow.invalidCount) ctx.logger.warn(`自动互动：已忽略 ${allow.invalidCount} 个无效 QQ 号`)
+    if (allow.invalidCount) ctx.logger.warn(`评论互动：已忽略 ${allow.invalidCount} 个无效 QQ 号`)
     const missing: string[] = []
     if (!presetId) missing.push('人设预设')
     if (!model) missing.push('互动模型')

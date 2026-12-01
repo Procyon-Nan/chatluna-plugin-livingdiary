@@ -42,14 +42,16 @@ LivingDiary 是 ChatLuna v2 的 QQ 空间插件，npm 包名为 `chatluna-plugin
 ```text
 livingdiary/
 ├── client/          # WebUI 日记本、插件配置与使用指南
+│   ├── page-outline.tsx # 配置页和指南共用的分组目录
+│   └── settings.css # 配置表单分组样式
 ├── src/
-│   ├── index.ts     # 按宿主权限服务装配空间命令和对话工具，管理空间客户端、日记与自动互动
-│   ├── config.ts    # 账号、模型、日记与自动互动设置
+│   ├── index.ts     # 按宿主权限服务装配空间命令和对话工具，管理空间客户端、日记与评论互动
+│   ├── config.ts    # 账号、模型、日记与评论互动设置
 │   ├── persona.ts   # 为自动评论与回复渲染空间预设的人设
 │   ├── model.ts     # 随后台任务取消单步模型调用
 │   ├── media.ts     # 限制图片和视频读取大小、下载时限和取消
 │   ├── prompt-format.ts # 提示词数据块的 XML 转义
-│   ├── status.ts    # 日记和自动互动向状态命令提供的报告
+│   ├── status.ts    # 日记和评论互动向状态命令提供的报告
 │   ├── qzone/       # 空间登录态与 SDK 客户端；feed-tool.ts 查询列表，feed-media.ts 按编号读媒体，media-file.ts 封装模型文件，deletion.ts 删除自身动态，delete-tool.ts 注册删除工具
 │   ├── commands/    # qzone 命令、批量删除确认、动态及分享卡片和状态的展示
 │   ├── daily-digest/ # 日记调度、记忆筛选、模型决策与运行报告
@@ -57,7 +59,7 @@ livingdiary/
 │   ├── webui.ts     # 注册日记查询、配置入口和前端资源
 │   ├── auto-interaction/ # 动态轮询、评论线程、分享卡片与封面读取及互动决策
 │   └── publishing/  # 空间发布工具、图片和视频附件读取及发布结果
-├── tests/           # 空间命令、动态查询与发布工具、日记、自动互动和生命周期测试
+├── tests/           # 空间命令、动态查询与发布工具、日记、评论互动和生命周期测试
 ├── scripts/         # 构建 WebUI、清理编译产物与增量编译记录
 ├── package.json     # 包信息、导出入口、依赖与构建、发布脚本
 ├── tsconfig.json    # 插件的 TypeScript 配置

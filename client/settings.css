@@ -1,0 +1,12 @@
+.ld-settings-form [data-schema-group] + [data-schema-group] {
+    margin-top: 2rem;
+    border-top: 1px solid var(--border);
+    padding-top: 1.5rem;
+}
+
+.ld-settings-form [data-schema-group] > h3 {
+    font-size: 1.25rem;
+    line-height: 1.4;
+    letter-spacing: -.02em;
+    scroll-margin-block-start: 1rem;
+}

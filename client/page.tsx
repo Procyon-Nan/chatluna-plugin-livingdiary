@@ -23,9 +23,9 @@ export function LivingDiaryPage() {
     return (
         <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="h-full min-h-0 min-w-0 gap-0">
             <div className="flex shrink-0 flex-col gap-5 bg-glass-page px-(--page-gutter) pt-(--page-gutter) pb-3">
-                <PageHeader title={t('title')} />
+                <PageHeader title="LivingDiary" />
                 <div className="flex items-center justify-between gap-2">
-                    <TabsList activateOnFocus aria-label={t('title')} className="min-w-0 justify-start overflow-x-auto">
+                    <TabsList activateOnFocus aria-label="LivingDiary" className="min-w-0 justify-start overflow-x-auto">
                         {tabs.map(key => <TabsTrigger key={key} value={key}>{t(`tab.${key}`)}</TabsTrigger>)}
                     </TabsList>
                     {tab === 'settings' && <div ref={setSettingsActions} className="flex shrink-0 gap-2" />}

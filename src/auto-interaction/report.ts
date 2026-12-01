@@ -100,9 +100,9 @@ export function emptyRoundStats(): InteractionRoundStats {
 export function formatInteractionLine(
     report: InteractionReport | null
 ): string {
-    if (report === null) return 'QQ空间自动互动：未运行'
+    if (report === null) return 'QQ空间评论互动：未运行'
     const base =
-        `QQ空间自动互动：${phaseLabels[report.phase]}` +
+        `QQ空间评论互动：${phaseLabels[report.phase]}` +
         `；监控 ${report.monitoredPosts}/${report.monitorLimit}` +
         `；待处理 ${report.pendingTriggers}` +
         `；基线 ${formatReportTime(report.baselineCompletedAt)}`

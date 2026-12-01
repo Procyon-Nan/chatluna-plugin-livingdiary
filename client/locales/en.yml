@@ -1,4 +1,3 @@
-title: LivingDiary
 tab.journal: Diary
 tab.settings: Plugin settings
 tab.guide: User guide
@@ -36,7 +35,7 @@ settings.saved: Plugin settings saved
 
 guide.openSettings: Open plugin settings
 guide.intro: Connect your Qzone account and write your first diary entry, then learn how to publish posts and let your bot comment and reply.
-guide.contents: On this page
+contents: On this page
 guide.start: Getting started
 guide.account.title: Connect a Qzone account
 guide.configureDiary.title: Choose a preset and diary model
@@ -64,6 +63,6 @@ guide.use.digest: Write an entry now using the current diary publishing setting.
 guide.feedTool: Authorized users can browse the bot’s posts, its friends feed, or a QQ profile, 1–10 posts per page. Ask to see the second photo, watch a video, or inspect just its cover. The chat model or @vision must support the selected file type. Viewing also works when publishing is disabled.
 guide.tool: With enablePublishTool enabled, authorized users can send images and MP4 videos in chat and ask the bot to write a caption and publish the selected files together in one Qzone post.
 guide.interactions: Automatic comments and replies
-guide.interactionConfig: Choose a Qzone preset and an interaction model (subModel), then add QQ numbers to interactionAllowUserIds. By default the bot only interacts with people on this list, so leaving it empty prevents automatic interactions. The model receives share card titles, summaries and links. Covers use the interaction model or @vision for image reading, sharing the limits of nine images per interaction, 15 MiB per image and 45 MiB in total.
+guide.interactionConfig: Choose a Qzone preset and an interaction model (subModel), then add QQ numbers to interactionAllowUserIds. By default the bot only interacts with people on this list, so leaving it empty prevents the bot from commenting or replying. The model receives share card titles, summaries and links. Covers use the interaction model or @vision for image reading, sharing the limits of nine images per interaction, 15 MiB per image and 45 MiB in total.
 guide.comments: Turn on friend comments (enableFriendPostComment) to let the bot consider commenting on new posts from friends. Set interactionMonitorPostLimit to the number of posts whose comments you want to follow, or zero to turn off replies. On startup the bot records existing activity and begins handling new posts and comments at the next check.
 guide.receipt: Unpublished means the diary was saved and no publication was attempted. When publishing is on, each entry is sent once. If QQ returns a post ID, LivingDiary immediately reads that post. Only a successful read counts as published. All other attempts are marked as failed.

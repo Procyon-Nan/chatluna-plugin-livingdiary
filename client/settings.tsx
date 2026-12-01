@@ -5,6 +5,8 @@ import { SaveIcon, Undo2Icon } from 'lucide-react'
 import { toast, useAction, useLive, useLocale, useTranslate } from '@chatluna/ui-client/client'
 import { deepEqual, SchemaForm, useFormValidation } from '@chatluna/ui-schema-form/client'
 import type {} from '@chatluna/runtime-webui'
+import { PageOutline } from './page-outline.tsx'
+import './settings.css'
 
 export function Settings({ actions }: { actions: HTMLDivElement | null }) {
     const t = useTranslate('livingdiary')
@@ -23,6 +25,11 @@ function InstanceForm({ id, actions }: { id: string; actions: HTMLDivElement | n
     type PluginDocument = NonNullable<typeof document.data>
     const validation = useFormValidation()
     const [draft, setDraft] = React.useState<{ base: PluginDocument; values: PluginDocument['values'] }>()
+    const schema = runtime.data?.schema
+    const [headings, setHeadings] = React.useState<HTMLHeadingElement[]>([])
+    const readHeadings = React.useCallback((form: HTMLFieldSetElement | null) => {
+        if (form) setHeadings(Array.from(form.querySelectorAll<HTMLHeadingElement>('[data-schema-group] > h3')))
+    }, [schema, locale])
 
     function discard() {
         setDraft(undefined)
@@ -37,7 +44,7 @@ function InstanceForm({ id, actions }: { id: string; actions: HTMLDivElement | n
     const error = runtime.error || document.error || runtime.data?.error
     if (error) return <Alert variant="destructive">{error}</Alert>
     if (!runtime.data || !document.data) return <Skeleton className="h-32 w-full" />
-    if (!runtime.data.schema) return <Alert>{t('settings.noSchema')}</Alert>
+    if (!schema) return <Alert>{t('settings.noSchema')}</Alert>
 
     const base = draft?.base ?? document.data
     function change(values: PluginDocument['values']) {
@@ -47,7 +54,7 @@ function InstanceForm({ id, actions }: { id: string; actions: HTMLDivElement | n
         if (draft && validation.attempt()) void save({ id, config: draft.values, revision: draft.base.revision })
     }
     return (
-        <>
+        <section className="@container w-full">
             {actions && createPortal(<>
                 <Button size="sm" variant="outline" disabled={!draft || save.pending} onClick={discard} title={t('settings.discard')}>
                     <Undo2Icon className="sm:hidden" /><ButtonLabel>{t('settings.discard')}</ButtonLabel>
@@ -56,10 +63,13 @@ function InstanceForm({ id, actions }: { id: string; actions: HTMLDivElement | n
                     <SaveIcon className="sm:hidden" /><ButtonLabel>{t('settings.save')}</ButtonLabel>
                 </Button>
             </>, actions)}
-            <fieldset disabled={save.pending} className="mx-auto w-full min-w-0 max-w-3xl">
-                <SchemaForm schema={runtime.data.schema} formId={`plugin:${id}`} initial={base.values}
-                    value={draft?.values ?? base.values} credentials={base.credentials} validation={validation} onChange={change} />
-            </fieldset>
-        </>
+            <div className="mx-auto grid max-w-5xl gap-y-6 pb-10 @3xl:grid-cols-[minmax(0,1fr)_11rem] @3xl:gap-x-12">
+                <PageOutline items={headings.map(heading => ({ label: heading.textContent, target: () => heading }))} />
+                <fieldset ref={readHeadings} disabled={save.pending} className="ld-settings-form min-w-0 @3xl:col-start-1 @3xl:row-start-1">
+                    <SchemaForm schema={schema} formId={`plugin:${id}`} initial={base.values}
+                        value={draft?.values ?? base.values} credentials={base.credentials} validation={validation} onChange={change} />
+                </fieldset>
+            </div>
+        </section>
     )
 }

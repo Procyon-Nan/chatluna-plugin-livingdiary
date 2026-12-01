@@ -188,7 +188,7 @@ export class AutoInteractionRuntime {
             }
         } catch {
             if (this.stopped) return
-            this.#recordError('round-read', stats, '本轮自动互动中断，等待下一轮重试', 'error')
+            this.#recordError('round-read', stats, '本轮评论互动中断，等待下一轮重试', 'error')
             this.#lastRoundAt = this.#deps.now().toISOString()
             this.#lastRound = { ...stats }
             this.#setReport('failed', '轮询失败')

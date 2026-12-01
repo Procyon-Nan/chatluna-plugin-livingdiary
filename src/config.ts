@@ -53,7 +53,7 @@ const account = Schema.object({
 
 const models = Schema.object({
     personaPresetId: Schema.string().role('dynamic', { name: personaSelector }).default('')
-        .description('空间日记与自动互动共用的人设，也是日记的记忆来源。'),
+        .description('空间日记与评论互动共用的人设，也是日记的记忆来源。'),
     mainModel: modelAddressSchema({ description: '撰写日记的模型。', modality: 'chat', roles: true, default: '' }),
     subModel: modelAddressSchema({ description: '决定是否评论、回复及撰写正文的模型。', modality: 'chat', roles: true, default: '' }),
     debug: Schema.boolean().default(false).description('显示插件详细日志，生成日记和互动的模型提示词与响应。')
@@ -78,6 +78,6 @@ const interaction = Schema.object({
         .description('检查新动态和评论的间隔（分钟）。'),
     interactionMaxWritesPerRound: Schema.number().min(1).max(20).step(1).default(5)
         .description('每轮最多发送多少次评论或回复请求。')
-}).description('自动互动')
+}).description('评论互动')
 
 export const Config: Schema<Config> = Schema.intersect([account, models, digest, interaction])
