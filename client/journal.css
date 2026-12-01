@@ -184,7 +184,11 @@
 }
 .ld-book-layout[data-theme="light"] .ld-paper-samples::after { transform: translateX(var(--sample-size)) }
 .ld-book-layout[data-theme="dark"] .ld-paper-samples::after { transform: translateX(calc(2 * var(--sample-size))) }
+@keyframes ld-panel-enter {
+    from { opacity: 0; transform: translateY(4px) }
+}
 @media (prefers-reduced-motion: no-preference) {
+    .ld-page:not([hidden]) { animation: ld-panel-enter 160ms ease-out }
     .ld-paper-samples::after { transition: transform 240ms ease-in-out }
     .ld-stage, .ld-leaf, .ld-spread, .ld-frontispiece :is(h2,p,.ld-theme-picker), .ld-flower-stamp {
         transition: background-color 260ms ease, color 260ms ease, border-color 260ms ease;
