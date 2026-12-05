@@ -29,7 +29,8 @@ function InstanceForm({ id, actions }: { id: string; actions: HTMLDivElement | n
     const document = useLive('plugins.document', { id })
     const validation = useFormValidation()
     const [draft, setDraft] = React.useState<{ base: PluginDocument; values: PluginDocument['values'] }>()
-    const schema = runtime.data?.schema
+    const base = draft?.base ?? document.data
+    const schema = base?.schema ?? runtime.data?.schema
     const [headings, setHeadings] = React.useState<HTMLHeadingElement[]>([])
     const readHeadings = React.useCallback((form: HTMLFieldSetElement | null) => {
         if (form) setHeadings(Array.from(form.querySelectorAll<HTMLHeadingElement>('[data-schema-group] > h3')))
@@ -47,11 +48,10 @@ function InstanceForm({ id, actions }: { id: string; actions: HTMLDivElement | n
     })
     const error = runtime.error || document.error || runtime.data?.error
     if (error) return <Alert variant="destructive">{error}</Alert>
-    if (!runtime.data || !document.data) return <Skeleton className="h-32 w-full" />
+    if (!runtime.data || !base) return <Skeleton className="h-32 w-full" />
     if (!schema) return <Alert>{t('settings.noSchema')}</Alert>
 
-    const base = draft?.base ?? document.data
-    function change(values: PluginDocument['values']) {
+    const change = (values: PluginDocument['values']) => {
         setDraft(deepEqual(values, base.values) ? undefined : { base, values })
     }
     function submit() {
@@ -71,7 +71,7 @@ function InstanceForm({ id, actions }: { id: string; actions: HTMLDivElement | n
                 <PageOutline items={headings.map(heading => ({ label: heading.textContent, target: () => heading }))} />
                 <fieldset ref={readHeadings} disabled={save.pending} className="ld-settings-form min-w-0 @3xl:col-start-1 @3xl:row-start-1">
                     <SchemaForm schema={schema} formId={`plugin:${id}`} initial={base.values}
-                        value={draft?.values ?? base.values} credentials={base.credentials} validation={validation} onChange={change} />
+                        value={draft?.values ?? base.values} validation={validation} onChange={change} />
                 </fieldset>
             </div>
         </section>
