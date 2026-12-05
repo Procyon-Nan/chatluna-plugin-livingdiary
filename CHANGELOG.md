@@ -1,10 +1,13 @@
-## 2026-12-05 version:0.5.0
+## 2026-12-05 version:0.5.1
 
-- pending: 修复评论互动无法读取 GIF 的问题，通过 ChatLuna 图片转换子进程生成多帧拼图。
-- pending: 适配 ChatLuna 新版配置表单，插件配置页及分组目录优先使用当前实例文档的 schema。
-- pending: 修复 WebUI 页签入场动画触发外层滚动条闪现和页面抖动的问题。
-- pending: WebUI 页签内容切换时沿用 LivingMemory 的淡入上移动画，尊重系统的减少动态效果设置。
-- pending: WebUI 页头与 LivingMemory 对齐，标题按控件高度垂直居中，与分页栏间隔 1rem。
+- 985f795: 修复评论互动无法读取 GIF 的问题，通过 ChatLuna 图片转换子进程生成多帧拼图。
+- ebb6472: 适配 ChatLuna 新版配置表单，插件配置页及分组目录优先使用当前实例文档的 schema。
+- d80ff7f: 修复 WebUI 页签入场动画触发外层滚动条闪现和页面抖动的问题。
+- 009d220: WebUI 页签内容切换时沿用 LivingMemory 的淡入上移动画，尊重系统的减少动态效果设置。
+- 1df1538: WebUI 页头与 LivingMemory 对齐，标题按控件高度垂直居中，与分页栏间隔 1rem。
+
+## 2026-12-01 version:0.5.0
+
 - 615a812: 配置页改从 ChatLuna 公共包 `@chatluna/runtime-ui` 引入配置文档、状态和操作类型。
 - 02427f3: WebUI 页首统一显示 LivingDiary，配置页采用分组目录；配置、指南、状态和日志统一使用「评论互动」名称。
 - 873892d: 空间指令和四个对话工具分别采用 ChatLuna 原生权限。升级后旧 `allowUserIds`（包括空名单）失效；未自定义规则时，手动指令默认要求 3 级，四个对话工具默认要求 2 级。媒体编号绑定执行人和会话，评论互动对象仍由插件设置。
