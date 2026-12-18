@@ -1,5 +1,4 @@
-import Schema from 'schemastery'
-import { modelAddressSchema } from '@chatluna/utils/model-address'
+import { modelAddressSchema, Schema } from '@chatluna/schema'
 import type { Context } from 'cordis'
 import type {} from '@chatluna/preset'
 import type {} from '@chatluna/ui-schema-registry'

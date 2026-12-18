@@ -120,8 +120,10 @@ export function buildInteractionPrompt(
         '',
         '<media_rules>',
         'status=attached 的图片已随输入提供，可以直接理解。',
-        '仅当 status=tool-readable 的媒体内容对决策确有必要时，调用 read_qzone_media。',
-        '调用 read_qzone_media 后必须等待并利用其结果，再在下一步提交最终决策。',
+        ...(media.readable.size ? [
+            '仅当 status=tool-readable 的媒体内容对决策确有必要时，调用 read_qzone_media。',
+            '调用 read_qzone_media 后必须等待并利用其结果，再在下一步提交最终决策。'
+        ] : []),
         'status=unresolved 或工具读取失败的媒体不得虚构内容。',
         '</media_rules>',
         '',
@@ -133,7 +135,7 @@ export function buildInteractionPrompt(
         '</writing_rules>',
         '',
         '<output_contract>',
-        `需要读图时先使用媒体工具。最终只调用一次 ${interactionToolName} 来提交你的互动决策。`,
+        `最终只调用一次 ${interactionToolName} 来提交你的互动决策。`,
         '不要输出任何普通文本、Markdown 或代码块结果，不要进行解释说明。',
         '</output_contract>'
     ].join('\n')

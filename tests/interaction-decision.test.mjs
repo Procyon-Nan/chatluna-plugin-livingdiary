@@ -12,13 +12,13 @@ const publish = calls(call(submit, { action: 'publish', content: '  来啦！ ' 
 const gif = Buffer.from('R0lGODlhAQABAIAAAP8AAAD/ACwAAAAAAQABAAACAkQBACwAAAAAAQABAAACAkwBADs=', 'base64')
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jE2AAAAAASUVORK5CYII=', 'base64')
 
-function pictures(t) {
+function pictures(t, animation = gif) {
     const hits = []
     t.mock.method(globalThis, 'fetch', async (url, options) => {
         assert.equal(url.hostname, 'm.qpic.cn')
         assert.equal(options.redirect, 'manual')
         hits.push(url.pathname)
-        return new Response(url.pathname === '/gif' ? gif : url.pathname === '/png' ? png : Buffer.from('invalid'))
+        return new Response(url.pathname === '/gif' ? animation : url.pathname === '/png' ? png : Buffer.from('invalid'))
     })
     return { hits, image(path) { return { kind: 'image', url: `https://m.qpic.cn/${path}?rkey=private-key` } } }
 }
@@ -125,18 +125,50 @@ test('视觉模型直接收到按签名识别的 PNG；视频仅元数据、10 �
     assert.doesNotMatch(JSON.stringify(api.requests), /private-key|https:\/\/secrets/)
 })
 
-test('两帧 GIF 按两帧拼图返回 JPEG；不给模型原 GIF 或链接，存储故障时随请求内嵌', async t => {
+test('视觉模型首轮直接收到 GIF 拼图，存储故障时内嵌 JPEG，无需读图工具', async t => {
     const { hits, image } = pictures(t)
-    const api = fixture([calls(call(mediaCall, { mediaIds: ['M1'] })), publish],
+    const api = fixture([publish],
         { images: [image('gif')], direct: true, storage: { createTempFile: async () => { throw Error('storage') } } })
     await api.run()
     assert.deepEqual(hits, ['/gif'])
-    assert.equal(api.requests[0].messages[0].content.length, 1)
-    const [label, file] = api.requests[1].messages.at(-1).content[0].output.value
-    assert.match(label.text, /2\/2 帧/)
+    assert.equal(api.requests.length, 1)
+    assert.deepEqual(api.requests[0].toolSpecs.map(t => t.name), [submit])
+    assert.doesNotMatch(api.requests[0].system, /read_qzone_media/)
+    const [label, file] = api.requests[0].messages[0].content
+    assert.match(label.text, /M1 .*actual_mime=image\/gif status=attached .*2\/2 帧/)
     assert.equal(file.mediaType, 'image/jpeg')
     assert.equal(Buffer.from(file.data.data, 'base64').subarray(0, 3).toString('hex'), 'ffd8ff')
     assert.doesNotMatch(JSON.stringify(api.requests), /private-key|R0lGOD/)
+})
+
+test('损坏 GIF 单独标记失败，后续图片仍随首轮发送', async t => {
+    const { image } = pictures(t, Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(12)]))
+    const api = fixture([skip], { images: [image('gif'), image('png')], direct: true })
+    const warnings = []
+    api.ctx.logger = { warn: (...args) => warnings.push(args) }
+    await api.run()
+    const [label, file] = api.requests[0].messages[0].content
+    assert.match(label.text, /M1 .*status=unresolved:GIF 预览失败/)
+    assert.equal(file.filename, 'M2.png')
+    assert.equal(warnings.length, 1)
+    assert.doesNotMatch(JSON.stringify(warnings), /private-key|qpic.cn/)
+})
+
+test('文字模型按需使用 @vision 查看 GIF 拼图，重复读取复用描述', async t => {
+    const { hits, image } = pictures(t)
+    const read = calls(call(mediaCall, { mediaIds: ['M1'] }))
+    const api = fixture([read, { text: '由红变绿', finish: { kind: 'stop' } }, read, skip],
+        { images: [image('gif')], vision: true })
+    await api.run()
+    assert.deepEqual(hits, ['/gif'])
+    assert.deepEqual(api.requests.map(r => r.model), ['@main', '@vision', '@main', '@main'])
+    assert.match(api.requests[0].messages[0].content[0].text, /status=tool-readable/)
+    const [label, file] = api.requests[1].messages[0].content
+    assert.match(label.text, /2\/2 帧/)
+    assert.equal(file.mediaType, 'image/jpeg')
+    for (const request of api.requests.slice(2)) {
+        assert.deepEqual(request.messages.at(-1).content[0].output.value, [{ type: 'text', text: 'M1：由红变绿' }])
+    }
 })
 
 test('文字模型只许按本动态编号读图，由 @vision 描述后再决定；伪造编号不会触发下载', async t => {
