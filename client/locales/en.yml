@@ -34,7 +34,7 @@ settings.discard: Discard changes
 settings.saved: Plugin settings saved
 
 guide.openSettings: Open plugin settings
-guide.intro: Connect your Qzone account and write your first diary entry, then learn how to publish posts and let your bot comment and reply.
+guide.intro: Connect your Qzone account and write your first diary entry, then learn how to publish posts and let your bot like, comment, and reply.
 contents: On this page
 guide.start: Getting started
 guide.account.title: Connect a Qzone account
@@ -43,7 +43,7 @@ guide.schedule.title: Write on demand or on a schedule
 guide.read.title: Read entries and their reference memories
 guide.receipt.title: Did the diary reach Qzone?
 guide.interactionConfig.title: Choose who to interact with
-guide.comments.title: Set up comments and replies
+guide.comments.title: Set up likes, comments, and replies
 guide.account: Keep a OneBot or Milky bot online to use its Qzone. If multiple accounts are connected, enter the bot’s QQ number in selfId. ChatLuna manages commands and tools separately. All manual commands default to level 3. All four Qzone tools default to level 2. To allow viewing but restrict publishing and deletion, add allow rules for tool:qzone_publish, tool:qzone_delete, command:qzone.publish and command:qzone.delete. Select the platform and users and restrict access to those users only. The old allowUserIds setting, including an empty list, no longer applies.
 guide.diary: Write your first diary entry
 guide.configureDiary: Enable LivingMemory, then choose a Qzone preset and a diary model (mainModel). The diary uses the preset’s persona card from LivingMemory and its active memories created today. If no card is saved, it uses the preset’s system text.
@@ -62,7 +62,7 @@ guide.cmd.digest: qzone.digest
 guide.use.digest: Write an entry now using the current diary publishing setting.
 guide.feedTool: Authorized users can browse the bot’s posts, its friends feed, or a QQ profile, 1–10 posts per page. Ask to see the second photo, watch a video, or inspect just its cover. The chat model or @vision must support the selected file type. Viewing also works when publishing is disabled.
 guide.tool: With enablePublishTool enabled, authorized users can send images and MP4 videos in chat and ask the bot to write a caption and publish the selected files together in one Qzone post.
-guide.interactions: Automatic comments and replies
-guide.interactionConfig: Choose a Qzone preset and an interaction model (subModel), then add QQ numbers to interactionAllowUserIds. By default the bot only interacts with people on this list, so leaving it empty prevents the bot from commenting or replying. The model receives share card titles, summaries and links. Covers use the interaction model or @vision for image reading, sharing the limits of nine images per interaction, 15 MiB per image and 45 MiB in total.
-guide.comments: Turn on friend comments (enableFriendPostComment) to let the bot consider commenting on new posts from friends. Set interactionMonitorPostLimit to the number of posts whose comments you want to follow, or zero to turn off replies. On startup the bot records existing activity and begins handling new posts and comments at the next check.
+guide.interactions: Qzone interactions
+guide.interactionConfig: Choose a Qzone preset and an interaction model (subModel). Add QQ numbers to interactionAllowUserIds. The allowlist is on by default. An empty list pauses all interactions. The model receives share card titles, summaries and links. Covers and photos share a limit of nine images per interaction, 15 MiB per image and 45 MiB in total.
+guide.comments: Use enableFriendPostLike and enableFriendPostComment independently. With both on, the model can like a new post, comment, do both, or skip it. Album uploads only get this initial interaction. Automatic replies on regular posts are controlled by enableCommentReply and are on by default. Existing posts and comments are skipped at startup.
 guide.receipt: Unpublished means the diary was saved and no publication was attempted. When publishing is on, each entry is sent once. If QQ returns a post ID, LivingDiary immediately reads that post. Only a successful read counts as published. All other attempts are marked as failed.

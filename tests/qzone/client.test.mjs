@@ -65,7 +65,7 @@ test('日记只认可回执 ID 对应的详情，列表唯一命中同文也不�
                     }
                     const msglist = scenario === '同文命中' ? [post] : []
                     return new Response('<script>window.shine0callback=function(){return "ab"};var FrontPage={data:' +
-                        JSON.stringify([null, { data: { msglist } }]) + '};</script>')
+                        JSON.stringify({ feedpage: { msglist } }) + '};</script>')
                 } })
             })
             try {
@@ -108,6 +108,9 @@ test('普通发布使用本次取得的 Cookie，保留 SDK 结果和鉴权错�
                     creates++
                     const client = new QzoneClient({ session, logger: observe, fetch: async (url, init) => {
                         const { pathname } = new URL(url)
+                        if (pathname === '/mqzone/index') {
+                            return new Response('<script>window.shine0callback=function(){return "ab"};var FrontPage={data:{"feedpage":{"vFeeds":[]}}};</script>')
+                        }
                         if (pathname.endsWith('emotion_cgi_publish_v6')) {
                             assert.equal(init.method, 'POST')
                             posts.push(new Headers(init.headers).get('cookie'))
@@ -132,7 +135,7 @@ test('普通发布使用本次取得的 Cookie，保留 SDK 结果和鉴权错�
             })
             try {
                 const cached = scenario === '缓存过期' || scenario === '旧票据'
-                if (cached) await manager.getPost({ post: { id: 'post-id', authorId: grant.accountId } })
+                if (cached) await manager.listFeedPage({ scope: 'friends' })
                 if (scenario !== '旧票据') ticket = 'current'
                 const result = await publishPost({ logger: { warn: message => warnings.push(message) } }, manager, { content: 'hello' })
                 let expected = 'verified'
@@ -302,20 +305,6 @@ test('并发失效读取共享初始化和续绑，使用 SDK 账号及票据重
     await manager.close()
 })
 
-test('普通动态通过一次详情请求读取完整评论', async t => {
-    const requests = []
-    const manager = new QzoneManager({ acquire: async () => grant, logger, rebind,
-        createClient: session => new QzoneClient({ session, fetch: async url => {
-            requests.push(new URL(url).pathname.split('/').pop())
-            return Response.json({ tid: 'post-id', uin: grant.accountId, cmtnum: 0, commentlist: [] })
-        } })
-    })
-    t.after(() => manager.close())
-    const detail = await manager.getPost({ post: { id: 'post-id', authorId: grant.accountId } })
-    assert.equal(detail.commentsComplete, true)
-    assert.deepEqual(requests, ['emotion_cgi_msgdetail_v6'])
-})
-
 test('持续鉴权失败的读操作仅重放一次；普通读取异常不续绑', async () => {
     for (const failure of [new QzoneAuthError('expired'), new QzoneValidationError('invalid target'), Error('network')]) {
         let reads = 0
@@ -323,39 +312,42 @@ test('持续鉴权失败的读操作仅重放一次；普通读取异常不续�
         const manager = new QzoneManager({
             acquire: async () => grant,
             createClient: () => ({
-                getPost() { reads++; throw failure },
+                listFeeds() { reads++; throw failure },
                 async updateSession() { updates++ },
                 async close() {}
             }), logger, rebind
         })
-        await assert.rejects(manager.getPost({}), error => error === failure)
+        await assert.rejects(manager.listFeedPage({ scope: 'friends' }), error => error === failure)
         assert.deepEqual([reads, updates], failure instanceof QzoneAuthError ? [2, 1] : [1, 0])
         await manager.close()
     }
 })
 
-test('轮询在等待读取权限或续绑时被取消，不再发起动态读取', async () => {
+test('等待登录态时取消不创建客户端，续绑时取消不重放读取', async t => {
     const credentials = Promise.withResolvers()
     const rebindStarted = Promise.withResolvers()
     const renewed = Promise.withResolvers()
     let reads = 0, acquires = 0
+    const createClient = t.mock.fn(() => ({
+        listFeeds() { reads++; auth() },
+        async updateSession() {},
+        async close() {}
+    }))
     const manager = new QzoneManager({
         acquire() {
             if (++acquires === 1) return credentials.promise
+            if (acquires === 2) return Promise.resolve(grant)
             rebindStarted.resolve()
             return renewed.promise
         },
-        createClient: () => ({
-            listFeeds() { reads++; auth() },
-            async updateSession() {},
-            async close() {}
-        }), logger, rebind
+        createClient, logger, rebind
     })
     const first = new AbortController()
     const initial = manager.listFeedPage({ scope: 'friends', signal: first.signal })
     first.abort()
     credentials.resolve(grant)
     await assert.rejects(initial, { name: 'AbortError' })
+    assert.equal(createClient.mock.callCount(), 0)
     assert.equal(reads, 0)
     const second = new AbortController()
     const retry = manager.listFeedPage({ scope: 'friends', signal: second.signal })
@@ -367,8 +359,8 @@ test('轮询在等待读取权限或续绑时被取消，不再发起动态读�
     await manager.close()
 })
 
-test('评论、回复登录失效只续绑不重发，结果不确定时同样不重发', async () => {
-    for (const operation of ['comment', 'reply']) {
+test('点赞、评论、回复登录失效只续绑不重发，结果不确定时同样不重发', async () => {
+    for (const operation of ['like', 'comment', 'reply']) {
         for (const outcome of ['auth', 'unknown']) {
             let writes = 0
             let updates = 0

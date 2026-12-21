@@ -3,5 +3,5 @@ import type { DailyDigestReport } from './daily-digest/report.js'
 
 export interface RuntimeReports {
     digest: DailyDigestReport | null
-    interaction: (() => InteractionReport) | null
+    interaction: InteractionReport | null
 }

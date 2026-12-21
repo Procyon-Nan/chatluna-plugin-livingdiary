@@ -20,11 +20,10 @@ export interface Config {
     digestMemoryLimit: number
     debug: boolean
     enableFriendPostComment: boolean
+    enableFriendPostLike: boolean
+    enableCommentReply: boolean
     enableInteractionWhitelist: boolean
     interactionAllowUserIds: string[]
-    interactionMonitorPostLimit: number
-    interactionPollIntervalMinutes: number
-    interactionMaxWritesPerRound: number
 }
 
 const personaSelector = 'livingdiary-persona'
@@ -52,9 +51,9 @@ const account = Schema.object({
 
 const models = Schema.object({
     personaPresetId: Schema.string().role('dynamic', { name: personaSelector }).default('')
-        .description('空间日记与评论互动共用的人设，也是日记的记忆来源。'),
+        .description('空间日记与空间互动共用的人设，也是日记的记忆来源。'),
     mainModel: modelAddressSchema({ description: '撰写日记的模型。', modality: 'chat', roles: true, default: '' }),
-    subModel: modelAddressSchema({ description: '决定是否评论、回复及撰写正文的模型。', modality: 'chat', roles: true, default: '' }),
+    subModel: modelAddressSchema({ description: '决定是否点赞、评论或回复并撰写正文的模型。', modality: 'chat', roles: true, default: '' }),
     debug: Schema.boolean().default(false).description('显示插件详细日志，生成日记和互动的模型提示词与响应。')
 }).description('空间人设与模型')
 
@@ -67,16 +66,16 @@ const digest = Schema.object({
         .description('写日记时最多参考多少条当天新建的活跃记忆，超出时取最近的。')
 }).description('每日日记')
 
-const interaction = Schema.object({
-    enableFriendPostComment: Schema.boolean().default(false).description('让机器人评论好友新发的动态。'),
-    enableInteractionWhitelist: Schema.boolean().default(true).description('只与下列 QQ 号互动；关闭后可与所有可见用户互动。'),
-    interactionAllowUserIds: Schema.array(Schema.string()).default([]).description('允许自动评论或回复的 QQ 号。'),
-    interactionMonitorPostLimit: Schema.number().min(0).max(100).step(1).default(10)
-        .description('持续关注评论区的动态条数。设为 0 关闭评论区回复。'),
-    interactionPollIntervalMinutes: Schema.number().min(1).max(720).step(1).default(60)
-        .description('检查新动态和评论的间隔（分钟）。'),
-    interactionMaxWritesPerRound: Schema.number().min(1).max(20).step(1).default(5)
-        .description('每轮最多发送多少次评论或回复请求。')
-}).description('评论互动')
+// 旧配置用监控数 0 关闭回复。表单和运行时按同一分支取默认值，显式开关优先。
+const interaction = (replyDefault: boolean) => Schema.object({
+    interactionMonitorPostLimit: (replyDefault ? Schema.number() : Schema.const(0).required()).hidden(),
+    enableFriendPostComment: Schema.boolean().default(false).description('允许机器人评论好友新发的动态，包括相册上传动态。'),
+    enableFriendPostLike: Schema.boolean().default(false).description('允许机器人给好友新发的动态点赞，可以和评论同时开启。'),
+    enableCommentReply: Schema.boolean().default(replyDefault).description('回复自己说说下的新评论，以及好友说说中自己评论下的新回复。相册上传动态仅参与首次互动。'),
+    enableInteractionWhitelist: Schema.boolean().default(true).description('只与下列 QQ 号互动。关闭后可与所有可见用户互动。'),
+    interactionAllowUserIds: Schema.array(Schema.string()).default([]).description('允许自动点赞、评论或回复的 QQ 号。')
+}).description('空间互动')
 
-export const Config: Schema<Config> = Schema.intersect([account, models, digest, interaction])
+export const Config: Schema<Config> = Schema.intersect([
+    account, models, digest, Schema.union([interaction(false), interaction(true)])
+])

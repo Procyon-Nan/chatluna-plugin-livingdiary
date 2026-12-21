@@ -5,7 +5,7 @@
         "registry": "https://registry.npmjs.org/",
         "access": "public"
     },
-    "description": "LivingSystem 生态下构筑的 QQ 空间插件，提供动态发布、评论与回复能力。联动 livingmemory 插件实现 bot 的人格化日记记录与发布功能。",
+    "description": "LivingSystem 生态下的 QQ 空间插件，支持发布动态、点赞、评论与回复。联动 LivingMemory 记录并发布机器人的人格化日记。",
     "type": "module",
     "engines": {
         "node": ">=24.0.0"
@@ -42,7 +42,7 @@
         "@chatluna/image-preview": "2.0.0-alpha.0",
         "@chatluna/message": "2.0.0-alpha.0",
         "@chatluna/transform": "2.0.0-alpha.0",
-        "qzone-sdk": "^0.5.0",
+        "qzone-sdk": "^0.6.0",
         "schemastery": "^3.18.0"
     },
     "peerDependencies": {
@@ -93,8 +93,8 @@
     },
     "cordis": {
         "description": {
-            "zh": "LivingSystem 生态下构筑的 QQ 空间插件，提供动态发布、评论与回复能力。联动 livingmemory 插件实现 bot 的人格化日记记录与发布功能。",
-            "en": "A Qzone plugin in the LivingSystem ecosystem for publishing posts, commenting, and replying. With LivingMemory, your bot can write and share diary entries in its own voice."
+            "zh": "LivingSystem 生态下的 QQ 空间插件，支持发布动态、点赞、评论与回复。联动 LivingMemory 记录并发布机器人的人格化日记。",
+            "en": "A Qzone plugin for publishing posts, liking, commenting, and replying. With LivingMemory, your bot can write and share diary entries in its own voice."
         }
     }
 }

@@ -2,14 +2,28 @@ import type { JsonValue, ToolSpec } from '@chatluna/ai'
 
 export const interactionToolName = 'submit_qzone_interaction'
 export const mediaToolName = 'read_qzone_media'
-export type InteractionDecision = { action: 'skip' } | { action: 'publish'; content: string }
+export type InteractionDecision =
+    | { action: 'skip' }
+    | { action: 'like' }
+    | { action: 'publish' | 'like_and_publish'; content: string }
 
-export const decisionTool: ToolSpec = {
-    name: interactionToolName,
-    description: '提交此次空间互动的最终决定：publish 携带评论或回复的完整正文，skip 跳过。',
-    parameters: { type: 'object', properties: {
-        action: { type: 'string', enum: ['publish', 'skip'] }, content: { type: 'string' }
-    }, required: ['action'] }
+export type InteractionAction = InteractionDecision['action']
+
+export function decisionTool(actions: readonly InteractionAction[]): ToolSpec {
+    return {
+        name: interactionToolName,
+        description: '提交此次空间互动的最终决定。',
+        parameters: {
+            type: 'object',
+            properties: {
+                action: { type: 'string', enum: [...actions] },
+                ...(actions.includes('publish') && {
+                    content: { type: 'string', description: '评论或回复时填写完整正文。' }
+                })
+            },
+            required: ['action']
+        }
+    }
 }
 
 export const mediaTool: ToolSpec = {
@@ -20,14 +34,15 @@ export const mediaTool: ToolSpec = {
     } }, required: ['mediaIds'] }
 }
 
-export function parseDecision(input: JsonValue): InteractionDecision {
-    if (input && typeof input === 'object' && !Array.isArray(input)) {
-        if (input.action === 'skip') return { action: 'skip' }
-        if (input.action === 'publish' && typeof input.content === 'string' && input.content.trim()) {
-            return { action: 'publish', content: input.content.trim() }
-        }
+export function parseDecision(input: JsonValue, actions: readonly InteractionAction[]): InteractionDecision {
+    const data = input && typeof input === 'object' && !Array.isArray(input) ? input : null
+    const action = actions.find(value => value === data?.action)
+    if (!action) throw new Error(`action 只能选择 ${actions.join('、')}。`)
+    if (action === 'skip' || action === 'like') return { action }
+    if (typeof data?.content !== 'string' || !data.content.trim()) {
+        throw new Error('评论或回复时 content 必须为非空正文。')
     }
-    throw new Error('action 必须为 skip 或 publish；publish 时 content 必须为非空正文。')
+    return { action, content: data.content.trim() }
 }
 
 export function parseMediaIds(input: JsonValue, readable: ReadonlySet<string>): string[] {

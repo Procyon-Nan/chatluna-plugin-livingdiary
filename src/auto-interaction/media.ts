@@ -46,7 +46,7 @@ async function describeImage(ctx: Context, label: string, file: ChatFileBlock, s
         messages: [{ role: 'user', content: [{ type: 'text', text: label }, file] }]
     }, signal).catch(error => {
         signal.throwIfAborted()
-        ctx.logger.warn('评论互动：%s 读图失败，%s', visionRole, ModelError.from(error).failure.code)
+        ctx.logger.warn('空间互动：%s 读图失败，%s', visionRole, ModelError.from(error).failure.code)
         throw new MediaReadError('读图模型调用失败。')
     })
     const text = result.text.trim()

@@ -128,6 +128,9 @@ test('日记用机器人当前的票据发帖，发布报告保留鉴权错误�
             api.qzone.publishDiary = input => service.publishDiary(input)
             t.mock.method(globalThis, 'fetch', async (url, init) => {
                 const path = new URL(url).pathname
+                if (path === '/mqzone/index') {
+                    return new Response('<script>window.shine0callback=function(){return "ab"};var FrontPage={data:{"feedpage":{"vFeeds":[]}}};</script>')
+                }
                 if (path.endsWith('emotion_cgi_msgdetail_v6')) {
                     return Response.json({ tid: 'diary-id', uin: bot.selfId, content: text })
                 }
@@ -138,9 +141,7 @@ test('日记用机器人当前的票据发帖，发布报告保留鉴权错误�
                 if (scenario === '业务码 -3000') return Response.json({ code: -3000, msg: 'p_skey=secret' })
                 return Response.json({ code: 0, tid: 'diary-id' })
             })
-            if (scenario === '已有客户端') {
-                await service.getPost({ post: { id: 'diary-id', authorId: bot.selfId } })
-            }
+            if (scenario === '已有客户端') await service.listFeedPage({ scope: 'friends' })
             ticket = 'current'
             if (scenario === '机器人离线') bot.status = 0
             const report = await api.run()

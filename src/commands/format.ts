@@ -66,7 +66,7 @@ export function formatStatus(
         )
     } else {
         lines.push(
-            '空间客户端：未初始化（首次使用 qzone.feeds / qzone.publish 时自动初始化）'
+            '空间客户端：未初始化（读取动态或启动空间互动时自动初始化）'
         )
     }
     const rebind = status.client.rebind
@@ -88,6 +88,6 @@ export function formatStatus(
     } else {
         lines.push('每日日记：未运行')
     }
-    lines.push(formatInteractionLine(interaction?.() ?? null))
+    lines.push(formatInteractionLine(interaction))
     return lines.join('\n')
 }

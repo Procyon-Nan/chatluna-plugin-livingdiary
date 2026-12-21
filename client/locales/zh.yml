@@ -34,7 +34,7 @@ settings.discard: 放弃更改
 settings.saved: 插件配置已保存
 
 guide.openSettings: 打开插件配置
-guide.intro: 从连接空间账号、写下第一篇日记开始，也可以在这里了解如何发布说说，以及让机器人自动评论和回复。
+guide.intro: 从连接空间账号、写下第一篇日记开始，也可以在这里了解如何发布说说，以及让机器人自动点赞、评论和回复。
 contents: 本页目录
 guide.start: 第一次使用
 guide.account.title: 连接空间账号
@@ -43,7 +43,7 @@ guide.schedule.title: 手动写作或定时写作
 guide.read.title: 翻阅日记和参考记忆
 guide.receipt.title: 如何确认日记是否发到了空间？
 guide.interactionConfig.title: 选择互动对象
-guide.comments.title: 设置评论和回复
+guide.comments.title: 设置点赞、评论和回复
 guide.account: 保持 OneBot 或 Milky 机器人在线，LivingDiary 会使用它的空间。接了多个账号时，在「空间账号与命令」的 selfId 中填写要使用的机器人 QQ 号。ChatLuna 分别管理指令和工具权限。所有手动指令默认要求 3 级，四个空间工具默认要求 2 级。若要开放查看、限制发布和删除，在权限页为 tool:qzone_publish、tool:qzone_delete 和 command:qzone.publish、command:qzone.delete 添加允许规则，选择平台和账号，开启「仅限这些人」。旧 allowUserIds（包括空名单）直接失效。
 guide.diary: 写下第一篇日记
 guide.configureDiary: 启用 LivingMemory，并在「空间人设与模型」中选择空间预设和写日记的主模型。写作使用该预设在 LivingMemory 中的人设卡片，从当天新建且仍活跃的记忆中取材。没有卡片时使用预设的系统段原文。
@@ -63,6 +63,6 @@ guide.cmd.digest: qzone.digest
 guide.use.digest: 现在写一篇日记，按当前发布设置处理。
 guide.feedTool: 获授权的用户可查看机器人、好友动态流或指定 QQ 的主页，每页 1–10 条。查看后可以说「看第二张图」「看看视频原片」或「只看封面」。由支持对应输入的对话模型或 @vision 读取所选文件。关闭发布工具后仍可查看。
 guide.tool: 开启 enablePublishTool 后，获授权的用户可以在对话中发送图片和 MP4 视频，再说「把这些发到空间，自己配文字」，机器人会将正文与所选原文件一起发布为一条动态。
-guide.interactions: 自动评论与回复
-guide.interactionConfig: 在「空间人设与模型」中选择空间预设和互动模型，再在「评论互动」的 interactionAllowUserIds 中加入互动对象的 QQ 号。默认开启名单限制，名单为空时不会与任何人互动。分享卡片的标题、摘要和链接会提供给模型，封面使用互动模型或 @vision 的看图能力，与配图共用每次互动九张、单张 15 MiB、合计 45 MiB 的限额。
-guide.comments: 开启 enableFriendPostComment，机器人会考虑评论好友的新动态。interactionMonitorPostLimit 控制跟进多少条动态的评论区，设为 0 就停止跟进回复。上线时先记住现有内容，从下一次轮询起处理新增动态或评论。
+guide.interactions: 空间互动
+guide.interactionConfig: 在「空间人设与模型」中选择空间预设和互动模型。在「空间互动」的 interactionAllowUserIds 中加入互动对象的 QQ 号。白名单默认开启，名单为空时暂停互动。模型可以看到分享卡片的标题、摘要和链接。封面与配图共用看图限额，每次互动最多九张，单张 15 MiB，合计 45 MiB。
+guide.comments: 分别用 enableFriendPostLike 和 enableFriendPostComment 允许机器人点赞或评论好友新动态。两项都开启时，模型可以只点赞、只评论、两者都做或跳过。相册上传动态仅参与首次互动。enableCommentReply 控制普通说说的自动回复，默认开启。启动时跳过已有动态和评论。

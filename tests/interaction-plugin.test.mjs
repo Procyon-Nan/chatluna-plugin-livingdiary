@@ -9,6 +9,7 @@ import { chatKind } from '@chatluna/preset'
 import { characterKind } from '@chatluna/character'
 import { renderPersona } from '../lib/persona.js'
 import { Config } from '../lib/config.js'
+import { CookieAcquireError } from '../lib/qzone/cookie-source.js'
 import { registerAutoInteraction } from '../lib/auto-interaction/index.js'
 
 test('独立互动渲染 chat 和 character 的系统段，保留角色风格与示例', async t => {
@@ -27,9 +28,28 @@ test('独立互动渲染 chat 和 character 的系统段，保留角色风格与
     assert.doesNotMatch(persona, /当前群聊/)
 })
 
-test('真实模型调度：无需 LivingMemory，按空间人设与互动模型只评论白名单好友的新动态', async t => {
+test('初次取票失败后延迟重试，其他账号上线不触发重试，卸载后停止', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const ctx = new Context()
+    t.after(() => ctx.fiber.dispose())
+    const config = Config({ personaPresetId: 'space', subModel: '@small', enableInteractionWhitelist: false })
+    const bot = { platform: 'onebot', selfId: '100' }
+    const watchUpdates = t.mock.fn(async () => { throw new CookieAcquireError('暂时无法取票') })
+    const plugin = await ctx.plugin(scope => {
+        registerAutoInteraction(scope, config, { status: () => ({ bot }), watchUpdates }, {})
+    })
+    ctx.emit('bot-status-updated', { ...bot, selfId: '200' })
+    assert.equal(watchUpdates.mock.callCount(), 1)
+    t.mock.timers.tick(300_000)
+    assert.equal(watchUpdates.mock.callCount(), 2)
+    await new Promise(resolve => setImmediate(resolve))
+    await plugin.dispose()
+    t.mock.timers.tick(300_000)
+    assert.equal(watchUpdates.mock.callCount(), 2)
+})
+
+test('使用 ChatLuna 和空间人设对名单内的好友做一次决定，点赞失败后仍能评论', async t => {
     const start = Date.UTC(2026, 10, 10, 12)
-    t.mock.timers.enable({ apis: ['setInterval', 'Date'], now: start })
     const ctx = new Context()
     t.after(() => ctx.fiber.dispose())
     await ctx.plugin(ChatLuna)
@@ -46,7 +66,7 @@ test('真实模型调度：无需 LivingMemory，按空间人设与互动模型�
         id, spec: 'v1', modality: 'chat', provider: 'local', caps: () => ({}),
         async *stream({ params }) {
             requests.push({ id, params })
-            const toolName = 'submit_qzone_interaction', input = { action: 'publish', content: '今晚一起看星星！' }
+            const toolName = 'submit_qzone_interaction', input = { action: 'like_and_publish', content: '今晚一起看星星！' }
             yield { type: 'start', warnings: [] }
             yield { type: 'block-start', index: 0, kind: 'tool-call' }
             yield { type: 'tool-input', index: 0, toolCallId: '1', toolName, delta: JSON.stringify(input) }
@@ -58,33 +78,38 @@ test('真实模型调度：无需 LivingMemory，按空间人设与互动模型�
         key: id, id, authorId, author: { id: authorId, nickname: '好友' }, content: id, createdAt: new Date(at).toISOString(),
         comments: [], commentsComplete: true, media: [], likeCount: 0, commentCount: 0, liked: false
     })
-    const timeline = [post('启动前', '200', start - 1000)]
     const writes = []
+    let watch
     const qzone = {
         status: () => ({ bot: { selfId: '100' }, client: { accountId: '100' } }),
-        listFeedPage: async () => ({ items: timeline, nextCursor: null }),
-        getPost: async ({ post }) => timeline.find(item => item.key === post.key),
+        async watchUpdates(options) {
+            watch = options
+            await new Promise(resolve => options.signal.addEventListener('abort', resolve, { once: true }))
+        },
+        async like({ post }) { writes.push([post.id, 'like']); throw new Error('failed') },
         async comment({ post, content }) { writes.push([post.id, content]); return { outcome: 'accepted' } }
     }
     const reports = { digest: null, interaction: null }
     const config = Config({
         interactionAllowUserIds: ['200'], personaPresetId: 'space',
         mainModel: 'local:diary', subModel: 'local:social', enableFriendPostComment: true,
-        interactionMonitorPostLimit: 0, interactionPollIntervalMinutes: 1
+        interactionMonitorPostLimit: 0, enableFriendPostLike: true
     })
     const plugin = await ctx.plugin({
         inject: ['ai', 'chatluna', 'prompt', 'presets'],
         apply: scope => registerAutoInteraction(scope, config, qzone, reports)
     })
-    const settle = () => new Promise(resolve => setImmediate(resolve))
-    await settle()
-    assert.equal(reports.interaction().phase, 'ready')
-    timeline.unshift(post('有命令权限的人', '300', start + 1000), post('今晚看星星', '200', start + 1000))
-    for (let i = 0; i < 2; i++) { t.mock.timers.tick(60_000); await settle() }
-    assert.deepEqual(writes, [['今晚看星星', '今晚一起看星星！']])
+    assert.deepEqual(watch.types, ['friend-post'])
+    for (const item of [post('名单外', '300', start), post('今晚看星星', '200', start)]) {
+        await watch.onUpdate({ type: 'friend-post', post: item }, '100')
+    }
+    assert.deepEqual(writes, [['今晚看星星', 'like'], ['今晚看星星', '今晚一起看星星！']])
+    assert.equal(reports.interaction.errors, 1)
+    assert.equal(reports.interaction.accepted, 1)
     assert.equal(requests.length, 1)
     assert.equal(requests[0].id, 'social')
     assert.match(requests[0].params.system, /我喜欢夜空/)
     await plugin.dispose()
+    assert.equal(watch.signal.aborted, true)
     assert.equal(reports.interaction, null)
 })

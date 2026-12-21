@@ -32,8 +32,8 @@ function fixture(steps, { images = [], direct = false, vision = false, storage }
         } } }
     const detail = { authorId: '22', id: 'p', author: { id: '22', nickname: '好友' }, createdAt: null,
         content: '很好看<发动态>', comments: [], media: images }
-    const options = { model: '@main', persona: '友善', assistantLabel: '小灵', detail, trigger: { kind: 'friend-post' },
-        activeComment: null, debug: false }
+    const options = { model: '@main', persona: '友善', assistantLabel: '小灵', detail, target: { kind: 'friend-post' },
+        actions: ['skip', 'publish'], debug: false }
     return { ctx, requests, probes, options, run: () => decideInteraction(ctx, options, signal) }
 }
 
@@ -48,6 +48,17 @@ test('互动工具只提交决定，空白纠正后返回单条正文；模型�
     const bad = fixture([invalid, invalid, invalid])
     await assert.rejects(bad.run(), /3 步/)
     assert.equal(bad.requests.length, 3)
+})
+
+test('仅开启点赞时隐藏正文并拒绝模型越权评论', async () => {
+    const api = fixture([publish, calls(call(submit, { action: 'like' }))])
+    api.options.actions = ['skip', 'like']
+    assert.deepEqual(await api.run(), { action: 'like' })
+    const schema = api.requests[0].toolSpecs[0].parameters
+    assert.deepEqual(schema.properties.action.enum, ['skip', 'like'])
+    assert.equal(schema.properties.content, undefined)
+    assert.doesNotMatch(api.requests[0].system, /publish|writing_rules|media_rules/)
+    assert.match(api.requests[1].messages.at(-1).content[0].output.value, /skip、like/)
 })
 
 test('分享配文与卡片独立输入，封面追加到现有图片之后并复用直接看图或视觉工具', async t => {
@@ -102,8 +113,7 @@ test('当前回复目标和线程与其他同名用户分开标记', async () =>
     const reply = { ...root, kind: 'reply', author: { id: '20', nickname: '同名' }, id: '2', content: '具体问题',
         threadRoot: { id: '1', authorId: '10' }, replyTo: { id: '1', authorId: '10' } }
     api.options.detail.comments = [root, reply]
-    api.options.trigger.kind = 'friend-thread-reply'
-    api.options.activeComment = reply
+    api.options.target = { kind: 'friend-thread-reply', comment: reply }
     await api.run()
     const text = api.requests[0].messages[0].content[0].text
     assert.match(text, /R1 - 同名\(id:20\)回复 同名：具体问题 \[当前目标\]/)
