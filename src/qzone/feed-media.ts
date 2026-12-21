@@ -7,7 +7,7 @@ import type { ToolCallContext } from '@chatluna/tool'
 import Schema from 'schemastery'
 import { MediaReadError } from '../media.js'
 import { callModel } from '../model.js'
-import { asFile, downloadImage, downloadVideo } from './media-file.js'
+import { readImage, readVideo } from './media-file.js'
 
 type Kind = 'image' | 'video' | 'video-cover' | 'share-cover'
 interface Source { kind: Kind; url: string; owner: string; expires: number }
@@ -38,13 +38,13 @@ async function readContent(ctx: Context, ref: string, source: Source, call: Tool
     }
     const url = URL.parse(source.url)
     if (!url) throw new MediaReadError('空间媒体地址无效，请重新查询。')
-    const { bytes, mime } = modality === 'video' ? await downloadVideo(url, call.signal) : await downloadImage(url, call.signal)
-    const file = await asFile(ctx, ref, bytes, mime, call.signal)
-    const label = labels[kind]
-    const content: ChatBlock[] = [{ type: 'text', text: label }, file]
+    const read = modality === 'video' ? readVideo : readImage
+    const { file, note } = await read(ctx, ref, url, call.signal)
+    const label = kind === 'image' && note ? '动态配图' : labels[kind]
+    const content: ChatBlock[] = [{ type: 'text', text: label + note }, file]
     if (direct) return content
     const result = await callModel(ctx, { model: '@vision', purpose: 'livingdiary.feed.media', cache: false,
-        system: '只描述所给文件中可见的内容及文字。静态封面只描述此帧，视频可描述画面随时间的变化。',
+        system: '只描述所给文件中可见的内容及文字。GIF 拼图按阅读顺序说明画面变化。静态封面只描述此帧，视频可描述画面随时间的变化。',
         messages: [{ role: 'user', content }] }, call.signal)
     if (!result.text.trim()) throw new MediaReadError('视觉模型没有返回描述。')
     return [{ type: 'text', text: `${label}（@vision）：${result.text.trim()}` }]
@@ -53,11 +53,11 @@ async function readContent(ctx: Context, ref: string, source: Source, call: Tool
 /** 编号绑定列表当时的文件地址，避免详情刷新后同一序号指向不同素材。 */
 export function registerFeedMedia(ctx: Context) {
     const sources = new Map<string, Source>()
-    const description = '按动态列表中的编号查看原图、MP4 原片或静态封面。'
+    const description = '按动态列表中的编号查看图片、GIF 拼图、MP4 原片或静态封面。'
     ctx.permissions.define('tool:qzone_read_media', { allow: 2, description })
     ctx.tools.define({
         name: 'qzone_read_media',
-        description: 'Inspect one media ref returned by qzone_list_feeds for this requester. Use ref for the original image or MP4, coverRef for a still cover. Never infer video events from a cover.',
+        description: 'Inspect one media ref returned by qzone_list_feeds for this requester. Use ref for an image, animated GIF frame sheet or MP4, coverRef for a still cover. Never infer video events from a cover.',
         locales: { zh: { description } },
         args: Schema.object({ ref: Schema.string().required().description('Exact ref or coverRef from the listed post.') }),
         traits: { authority: 'user', effect: 'read', background: false },

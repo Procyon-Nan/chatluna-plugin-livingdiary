@@ -1,7 +1,8 @@
 import type { Context } from 'cordis'
-import type { ChatFileBlock } from '@chatluna/ai'
+import { sanitizeErrorMessage, type ChatFileBlock } from '@chatluna/ai'
 import type {} from '@chatluna/storage-files'
 import { downloadMediaBytes, MediaReadError, type MediaReadPolicy } from '../media.js'
+import { previewGif } from './gif.js'
 
 const maxImageBytes = 15 * 1024 * 1024
 const maxVideoBytes = 32 * 1024 * 1024
@@ -12,7 +13,8 @@ export function isQzoneImageUrl(url: URL) {
     return ['qpic.cn', 'photo.store.qq.com'].some(domain => url.hostname === domain || url.hostname.endsWith('.' + domain))
 }
 
-export async function downloadImage(url: URL, signal: AbortSignal, policy: MediaReadPolicy = { remainingBytes: maxImageBytes, allowUrl: isQzoneImageUrl }) {
+export async function readImage(ctx: Context, id: string, url: URL, signal: AbortSignal,
+    policy: MediaReadPolicy = { remainingBytes: maxImageBytes, allowUrl: isQzoneImageUrl }) {
     const bytes = await downloadMediaBytes(url, 'image', maxImageBytes, signal, policy)
     const head = bytes.subarray(0, 12)
     let mime: string
@@ -21,10 +23,23 @@ export async function downloadImage(url: URL, signal: AbortSignal, policy: Media
     else if (['GIF87a', 'GIF89a'].includes(head.toString('ascii', 0, 6))) mime = 'image/gif'
     else if (head.toString('ascii', 0, 4) === 'RIFF' && head.toString('ascii', 8, 12) === 'WEBP') mime = 'image/webp'
     else throw new MediaReadError('图片格式不受支持。')
-    return { bytes, mime }
+    if (mime !== 'image/gif') {
+        return { file: await asFile(ctx, id, bytes, mime, signal), mime, note: '' }
+    }
+
+    // ChatLuna 的请求格式转换只保留单帧，先生成拼图供主模型和 @vision 读取。
+    const preview = await previewGif(bytes, signal).catch(error => {
+        signal.throwIfAborted()
+        ctx.logger.warn('空间媒体：%s GIF 预览失败，%s', id, sanitizeErrorMessage(error.message))
+        throw new MediaReadError('GIF 预览失败。')
+    })
+    const file = await asFile(ctx, id, preview.bytes, 'image/jpeg', signal)
+    const { frames } = preview
+    const note = frames ? ` GIF 拼图，按阅读顺序展示 ${frames.sampled}/${frames.total} 帧。` : ''
+    return { file, mime, note }
 }
 
-export async function downloadVideo(url: URL, signal: AbortSignal) {
+export async function readVideo(ctx: Context, id: string, url: URL, signal: AbortSignal) {
     const bytes = await downloadMediaBytes(url, 'video', maxVideoBytes, signal, {
         remainingBytes: maxVideoBytes,
         allowUrl: url => ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password && !url.port &&
@@ -36,10 +51,10 @@ export async function downloadVideo(url: URL, signal: AbortSignal) {
         !/^(isom|iso[2-9]|mp4[12]|avc1|M4V )$/.test(bytes.toString('ascii', 8, 12))) {
         throw new MediaReadError('空间返回的文件缺少有效的 MP4 文件头。')
     }
-    return { bytes, mime: 'video/mp4' }
+    return { file: await asFile(ctx, id, bytes, 'video/mp4', signal), note: '' }
 }
 
-export async function asFile(ctx: Context, id: string, bytes: Buffer, mime: string, signal: AbortSignal): Promise<ChatFileBlock> {
+async function asFile(ctx: Context, id: string, bytes: Buffer, mime: string, signal: AbortSignal): Promise<ChatFileBlock> {
     const filename = `${id}.${mime === 'image/jpeg' ? 'jpg' : mime.split('/')[1]}`
     const file = { type: 'file' as const, filename, mediaType: mime, fileSize: bytes.length }
     const storage = ctx.get('chatluna_storage')

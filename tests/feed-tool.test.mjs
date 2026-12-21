@@ -156,6 +156,34 @@ test('按原序编号读取原图、视频和独立封面，工具结果包含�
     assert.deepEqual(visits, [image, clip, cover, clip])
 })
 
+test('查看动态时，视觉主模型和 @vision 收到相同的 GIF 拼图和帧数说明', async t => {
+    const gif = Buffer.from('R0lGODlhAQABAIAAAP8AAAD/ACwAAAAAAQABAAACAkQBACwAAAAAAQABAAACAkwBADs=', 'base64')
+    const post = { id: 'p', authorId: '456', author: {}, media: [{ kind: 'image', url: 'https://m.qpic.cn/test.gif' }] }
+    t.mock.method(globalThis, 'fetch', async () => new Response(gif))
+    let direct = true
+    let visionRequest
+    const run = await setup(t, async () => ({ items: [post], nextCursor: null }), {
+        agents: { get: () => ({ session: {}, options: { config: { provider: 'demo', model: 'chat' } } }) },
+        ai: { caps: async model => ({ image: direct || model === '@vision' }) },
+        chatluna: { async chat(request) {
+            visionRequest = request
+            return { text: '由红变绿', finish: { kind: 'stop' } }
+        } }
+    })
+    const { ref } = (await run({ scope: 'friends' })).value.items[0].media[0]
+    const read = () => run({ ref }, principal, 'qzone_read_media')
+    const { content } = await read()
+    assert.equal(visionRequest, undefined)
+    assert.match(content[0].text, /GIF 拼图.*2\/2 帧/)
+    assert.equal(content[1].mediaType, 'image/jpeg')
+    assert.equal(Buffer.from(content[1].data.data, 'base64').subarray(0, 3).toString('hex'), 'ffd8ff')
+    direct = false
+    const description = await read()
+    assert.equal(visionRequest.model, '@vision')
+    assert.deepEqual(visionRequest.messages[0].content, content)
+    assert.match(description.content[0].text, /由红变绿/)
+})
+
 test('文本模型通过 @vision 读取分享封面，链接和封面地址不进入视觉请求', async t => {
     const png = Buffer.from('89504e470d0a1a0a', 'hex')
     const post = { id: 's', authorId: '456', author: { nickname: '甲' }, media: [],

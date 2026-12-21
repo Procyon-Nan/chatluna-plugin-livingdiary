@@ -6,7 +6,7 @@ interface Preview {
     error?: string
 }
 
-/** 复用 ChatLuna 的动画预览：等距取至多四帧（含首尾），拼成单张 JPEG。 */
+/** 使用 ChatLuna 的预览进程等距抽取至多四帧（含首尾），拼成单张 JPEG。 */
 export async function previewGif(buffer: Buffer, signal: AbortSignal) {
     signal.throwIfAborted()
     const child = fork(new URL(import.meta.resolve('@chatluna/image-preview/worker')), {

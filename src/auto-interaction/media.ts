@@ -1,11 +1,10 @@
 import type { Context } from 'cordis'
 import type {} from '@chatluna/ai-runtime'
-import { ModelError, sanitizeErrorMessage, type ChatBlock, type ChatFileBlock } from '@chatluna/ai'
+import { ModelError, type ChatBlock, type ChatFileBlock } from '@chatluna/ai'
 import type { QzoneMedia, QzoneShareCard } from 'qzone-sdk'
-import { MediaReadError, type MediaReadPolicy } from '../media.js'
-import { asFile, downloadImage, isQzoneImageUrl } from '../qzone/media-file.js'
+import { MediaReadError } from '../media.js'
+import { isQzoneImageUrl, readImage } from '../qzone/media-file.js'
 import { callModel } from '../model.js'
-import { previewGif } from './gif.js'
 
 const maxTotalBytes = 45 * 1024 * 1024
 const visionRole = '@vision'
@@ -36,22 +35,6 @@ async function imageReader(ctx: Context, model: string, signal: AbortSignal) {
         // 未配置可选的 @vision 时，只提供媒体元数据。
         signal.throwIfAborted()
     }
-}
-
-async function readImage(ctx: Context, id: string, url: URL, policy: MediaReadPolicy, signal: AbortSignal) {
-    const { bytes, mime } = await downloadImage(url, signal, policy)
-    if (mime !== 'image/gif') {
-        return { file: await asFile(ctx, id, bytes, mime, signal), mime, note: '' }
-    }
-    const preview = await previewGif(bytes, signal).catch(error => {
-        signal.throwIfAborted()
-        ctx.logger.warn('评论互动：%s GIF 预览失败，%s', id, sanitizeErrorMessage(error.message))
-        throw new MediaReadError('GIF 预览失败。')
-    })
-    const file = await asFile(ctx, id, preview.bytes, 'image/jpeg', signal)
-    const { frames } = preview
-    const note = frames ? ` 按阅读顺序展示 ${frames.sampled}/${frames.total} 帧。` : ''
-    return { file, mime, note }
 }
 
 async function describeImage(ctx: Context, label: string, file: ChatFileBlock, signal: AbortSignal) {
@@ -112,7 +95,7 @@ export async function prepareInteractionMedia(ctx: Context, media: readonly Qzon
             continue
         }
         try {
-            const { file, mime, note } = await readImage(ctx, id, url, policy, signal)
+            const { file, mime, note } = await readImage(ctx, id, url, signal, policy)
             imageParts.push(file)
             lines.push(`${description} actual_mime=${mime} status=attached${note}`)
         } catch (error) {
@@ -128,7 +111,7 @@ export async function prepareInteractionMedia(ctx: Context, media: readonly Qzon
             const image = images.get(id)!
             if (image.description === undefined) {
                 try {
-                    const { file, note } = await readImage(ctx, id, image.url, policy, signal)
+                    const { file, note } = await readImage(ctx, id, image.url, signal, policy)
                     image.description = await describeImage(ctx, id + note, file, signal)
                 } catch (error) {
                     signal.throwIfAborted()
