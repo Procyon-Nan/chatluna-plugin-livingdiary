@@ -15,6 +15,8 @@ export function registerDailyDigest(ctx: Context, config: Config, qzone: Pick<Qz
         presetId: config.personaPresetId.trim(),
         model: config.mainModel.trim(),
         memoryLimit: config.digestMemoryLimit,
+        enableDiaryIllustration: config.enableDiaryIllustration,
+        diaryIllustrationStyle: config.diaryIllustrationStyle,
         publishDiaryToQzone: config.publishDiaryToQzone,
         debug: config.debug
     }

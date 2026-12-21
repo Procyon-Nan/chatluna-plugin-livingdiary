@@ -23,6 +23,9 @@ journal.nextEntry: 当天下一篇
 journal.memoryTitle: 参考记忆
 journal.mobileContent: 日记内容
 journal.noMemories: 这篇日记没有参考记忆。
+journal.illustration: 日记插画
+journal.zoom: 查看日记插画大图
+journal.imageFailed: 这篇日记的插画加载失败。
 status.unconfirmed: 未发布到 QQ 空间
 status.published: 已发布到 QQ 空间
 status.failed: 发布到 QQ 空间失败
@@ -32,6 +35,17 @@ settings.noSchema: 这个插件实例没有提供配置表单。
 settings.save: 保存更改
 settings.discard: 放弃更改
 settings.saved: 插件配置已保存
+reference.title: 人物参考图（可选）
+reference.choose: 选择空间预设后，可为它上传一张人物参考图。
+reference.hint: 每个预设可保存一张 PNG、JPEG 或 WebP 图片，最大 15 MiB。绘图时会将它发送给 @draw 作为外貌参考。更换参考图不会改变以前的日记。
+reference.upload: 上传图片
+reference.replace: 更换图片
+reference.remove: 移除
+reference.pending: 尚未保存
+reference.size: 请选择不超过 15 MiB 的图片。
+reference.format: 请选择有效的 PNG、JPEG 或 WebP 图片。
+reference.loadFailed: 参考图加载失败。
+reference.saveFailed: 参考图保存失败，请确认预设仍然可用。
 
 guide.openSettings: 打开插件配置
 guide.intro: 从连接空间账号、写下第一篇日记开始，也可以在这里了解如何发布说说，以及让机器人自动点赞、评论和回复。
@@ -40,6 +54,8 @@ guide.start: 第一次使用
 guide.account.title: 连接空间账号
 guide.configureDiary.title: 选择写日记的预设和模型
 guide.schedule.title: 手动写作或定时写作
+guide.illustrate.title: 给日记配一幅画
+guide.illustrate: 在「每日日记」中开启 enableDiaryIllustration，先在 ChatLuna 配好 @draw 模型。可填写插画风格，也可以在本页的「插件配置」里为当前空间预设上传人物参考图，点击「保存更改」生效。绘图期间可以先读正文。画好后点击插画查看大图。绘图失败会保留纯文字日记。
 guide.read.title: 翻阅日记和参考记忆
 guide.receipt.title: 如何确认日记是否发到了空间？
 guide.interactionConfig.title: 选择互动对象

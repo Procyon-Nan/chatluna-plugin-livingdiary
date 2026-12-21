@@ -23,10 +23,12 @@ test('日记和参考记忆跨重启保留；按预设和日期分页，改名�
     }
     const first = await open()
     const entry = { presetId: 'a', presetName: '旧名', content: '日记', memories: [{ id: '42', content: '原始记忆' }] }
+    const illustration = Uint8Array.of(1, 2, 3)
     let savedId
     try {
         const writtenAt = new Date(2026, 10, 13, 0, 2)
         savedId = await first.journal.save(entry, writtenAt)
+        await first.journal.saveImage('illustration', savedId, 'image/png', illustration)
         await first.journal.beginPublication(savedId)
         // 在途不能提前显示失败；模拟发布过程中重启，重新打开后按失败处理。
         assert.equal((await first.journal.listEntries('a', '2026-11-13', 1)).entries[0].status, null)
@@ -49,7 +51,8 @@ test('日记和参考记忆跨重启保留；按预设和日期分页，改名�
         assert.equal(page.entries[0].status, 'unconfirmed')
         const last = (await journal.listEntries('a', '2026-11-13', 2)).entries.at(-1)
         assert.deepEqual(last, { id: savedId, content: '日记', date: '2026-11-13', writtenAt: new Date(2026, 10, 13, 0, 2).toISOString(),
-            status: 'failed', memoryCount: 1 })
+            status: 'failed', memoryCount: 1, hasIllustration: true })
+        assert.deepEqual(new Uint8Array((await journal.getImage('illustration', savedId)).data), illustration)
         assert.deepEqual(await journal.listMemories('a', savedId), [{ id: '42', content: '原始记忆' }])
         assert.deepEqual(await journal.listMemories('b', savedId), [])
         assert.deepEqual(await journal.listDates('a'), ['2026-11-13', '2026-11-12'])

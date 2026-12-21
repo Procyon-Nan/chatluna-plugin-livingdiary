@@ -130,7 +130,7 @@ export class QzoneManager {
     }
 
     /** SDK 也会用最近动态的相同正文确认发布；日记只接受按回执 ID 读取的详情。 */
-    async publishDiary(request: Pick<PublishPostOptions, 'content' | 'signal'>): Promise<boolean> {
+    async publishDiary(request: Pick<PublishPostOptions, 'content' | 'images' | 'signal'>): Promise<boolean> {
         let readById = false
         const { outcome } = await this.#publish(request, event => {
             if (event.phase === 'request.start' &&

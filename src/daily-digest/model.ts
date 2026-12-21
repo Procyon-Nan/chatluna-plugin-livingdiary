@@ -1,22 +1,12 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Context } from 'cordis'
 import { callModel } from '../model.js'
-import type { ChatSpecMessage, ChatToolCallBlock, ToolSpec } from '@chatluna/ai'
-import { digestToolName } from './prompt.js'
+import type { ChatSpecMessage, ChatToolCallBlock } from '@chatluna/ai'
+import { digestToolName, type buildDigestPrompts } from './prompt.js'
 
-const decisionTool: ToolSpec = {
-    name: digestToolName,
-    description: '提交每日动态的最终决定：publish 携带动态全文，skip 跳过。',
-    parameters: {
-        type: 'object',
-        properties: { action: { type: 'string', enum: ['publish', 'skip'] }, content: { type: 'string' } },
-        required: ['action']
-    }
-}
+export type DigestDecision = { action: 'skip' } | { action: 'publish'; content: string; illustration: string }
 
-type Decision = { action: 'skip' } | { action: 'publish'; content: string }
-
-function decisionOf(calls: readonly ChatToolCallBlock[]): Decision {
+function decisionOf(calls: readonly ChatToolCallBlock[]): DigestDecision {
     if (calls.length !== 1 || calls[0].toolName !== digestToolName) {
         throw new Error(`必须且只能调用 ${digestToolName} 一次。`)
     }
@@ -28,7 +18,8 @@ function decisionOf(calls: readonly ChatToolCallBlock[]): Decision {
     if (input && typeof input === 'object' && !Array.isArray(input)) {
         if (input.action === 'skip') return { action: 'skip' }
         if (input.action === 'publish' && typeof input.content === 'string' && input.content.trim()) {
-            return { action: 'publish', content: input.content }
+            const illustration = typeof input.illustration === 'string' ? input.illustration.trim() : ''
+            return { action: 'publish', content: input.content, illustration }
         }
     }
     throw new Error('action 必须为 skip 或 publish；publish 时 content 必须为非空正文。')
@@ -54,9 +45,9 @@ function modelFailure(error: unknown): string {
 }
 
 /** 结果工具只描述决定，不执行发布；网络和结构化结果错误共用七次预算。 */
-export async function decideDigest(ctx: Context, model: string, prompts: { systemPrompt: string; inputPrompt: string },
+export async function decideDigest(ctx: Context, model: string, prompts: ReturnType<typeof buildDigestPrompts>,
     signal: AbortSignal, debug: boolean, wait: (ms: number, signal: AbortSignal) => Promise<void> =
-        (ms, signal) => delay(ms, undefined, { signal })): Promise<Decision> {
+        (ms, signal) => delay(ms, undefined, { signal })): Promise<DigestDecision> {
     const task: ChatSpecMessage = { role: 'user', content: [{ type: 'text', text: prompts.inputPrompt }] }
     let feedback: ChatSpecMessage[] = []
     let lastReason = '模型调用失败'
@@ -66,7 +57,7 @@ export async function decideDigest(ctx: Context, model: string, prompts: { syste
             const messages = [task, ...feedback]
             if (debug) ctx.logger.info('每日日记：模型输入（%s，第 %d 次）\n%s', model, attempt, JSON.stringify({ system: prompts.systemPrompt, messages }))
             const result = await callModel(ctx, { model, system: prompts.systemPrompt, messages,
-                toolSpecs: [decisionTool], toolChoice: 'required', purpose: 'livingdiary.digest', cache: false }, signal)
+                toolSpecs: [prompts.tool], toolChoice: 'required', purpose: 'livingdiary.digest', cache: false }, signal)
             if (debug) ctx.logger.info('每日日记：模型响应（%s，第 %d 次）\n%s', model, attempt, JSON.stringify(result.content))
             try {
                 return decisionOf(result.toolCalls)

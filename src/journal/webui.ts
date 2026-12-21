@@ -1,6 +1,7 @@
 import type {} from '@chatluna/ui-client/client'
 
 export const DIARY_PAGE_SIZE = 10
+export const REFERENCE_MAX_BYTES = 15 * 1024 * 1024
 
 export type DiaryStatus = 'unconfirmed' | 'published' | 'failed'
 
@@ -11,6 +12,7 @@ export interface DiaryEntryView {
     content: string
     status: DiaryStatus | null
     memoryCount: number
+    hasIllustration: boolean
 }
 
 export interface DiaryPage {

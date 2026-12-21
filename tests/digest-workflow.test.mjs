@@ -63,6 +63,26 @@ test('写作使用同一预设的人设卡片和最近 100 条当日记忆，整
     assert.deepEqual(api.outcomes, [{ id: '1', status: 'published' }])
 })
 
+test('日记只发布生成图，绘图失败时只发正文', async () => {
+    const api = fixture()
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jE2AAAAAASUVORK5CYII='
+    const draw = { available: true, async generate() {
+        return { images: [{ type: 'file', mediaType: 'image/png', data: { type: 'data', data: png } }] }
+    } }
+    api.ctx.get = name => name === 'draw' ? draw : api.memory
+    api.ctx.chatluna.chat = async () => result({ action: 'publish', content: text, illustration: '窗前的猫' })
+    api.journal.getImage = async () => ({ mime: 'image/jpeg', data: Uint8Array.of(1, 2, 3).buffer })
+    api.journal.saveImage = async () => {}
+    const options = { enableDiaryIllustration: true, diaryIllustrationStyle: '' }
+    await api.run(options)
+    assert.deepEqual(api.writes[0].images[0].data, Buffer.from(png, 'base64'))
+
+    draw.generate = () => { throw Error('模型拒绝参考图') }
+    await api.run(options)
+    assert.equal(api.writes[1].content, text)
+    assert.equal(api.writes[1].images, undefined)
+})
+
 test('无预设、读取失败或人设为空时不调用模型或发布', async () => {
     const api = fixture()
     assert.equal((await api.run({ presetId: 'missing' })).result, 'preset-missing')

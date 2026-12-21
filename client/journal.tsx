@@ -3,6 +3,7 @@ import { Alert, Badge, EmptyState, Skeleton, Tabs, TabsList, TabsTrigger } from 
 import { PHONE_QUERY, useLive, useLocale, useMediaQuery, useTranslate } from '@chatluna/ui-client/client'
 import { useStored } from '@chatluna/ui-storage'
 import { useDiaryTimeline } from './diary-timeline.ts'
+import { Illustration } from './images.tsx'
 import { DIARY_PAGE_SIZE } from '../src/journal/webui.ts'
 import './journal.css'
 
@@ -78,7 +79,7 @@ export function Journal({ preset, presets, onSelect }: { preset: Preset; presets
                                 {!dates.error && !dates.data && <Skeleton className="h-12 w-full" />}
                                 {!dates.error && dates.data && <EmptyState title={t('journal.empty')} />}
                             </section>} />}
-                        {day !== 'presets' && day !== 'empty' && <Day presetId={preset.id} date={day} />}
+                        {day !== 'presets' && day !== 'empty' && <Day presetId={preset.id} date={day} visible={index === position.current} />}
                     </div>
                 })}
             </div>
@@ -175,7 +176,7 @@ function PresetIndex({ presets, current, dates, theme, onThemeChange, onPick }: 
         </section>} />
 }
 
-function Day({ presetId, date }: { presetId: string; date: string }) {
+function Day({ presetId, date, visible }: { presetId: string; date: string; visible: boolean }) {
     const t = useTranslate('livingdiary')
     const { active } = useLocale()
     const [entryIndex, setEntryIndex] = React.useState(0)
@@ -196,7 +197,10 @@ function Day({ presetId, date }: { presetId: string; date: string }) {
                 <h2><time dateTime={date}>{day.toLocaleDateString(active, { month: 'long', day: 'numeric', timeZone: 'UTC' })}</time></h2>
                 <div><span>{date.slice(0, 4)}</span><span>{day.toLocaleDateString(active, { weekday: 'long', timeZone: 'UTC' })}</span></div>
             </header>
-            <div className="ld-writing ld-prose" tabIndex={0}><p>{entry.content}</p></div>
+            <div className="ld-writing ld-prose" key={entry.id} tabIndex={0}>
+                <p>{entry.content}</p>
+                {visible && entry.hasIllustration && <Illustration id={entry.id} />}
+            </div>
             <footer className="ld-colophon">
                 <time dateTime={entry.writtenAt}>{new Date(entry.writtenAt).toLocaleTimeString(active, { hour: '2-digit', minute: '2-digit' })}</time>
                 {entry.status && <Badge variant={entry.status === 'failed' ? 'destructive' : 'secondary'}>{t(`status.${entry.status}`)}</Badge>}

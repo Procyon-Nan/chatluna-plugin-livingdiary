@@ -3,20 +3,29 @@ import { $ } from '@cordisjs/plugin-database'
 import type { Context } from 'cordis'
 import { DIARY_PAGE_SIZE, type DiaryEntryView, type DiaryMemory, type DiaryPage, type DiaryStatus } from './webui.js'
 
-interface DiaryRow extends DiaryEntryView {
+interface DiaryRow extends Omit<DiaryEntryView, 'hasIllustration'> {
     status: DiaryStatus
     presetId: string
     presetName: string
     memories: DiaryMemory[]
 }
 
+interface DiaryImage {
+    kind: 'reference' | 'illustration'
+    ownerId: string
+    mime: string
+    data: ArrayBuffer
+}
+
 declare module '@cordisjs/plugin-database' {
     interface Tables {
         living_diary_entry: DiaryRow
+        living_diary_image: DiaryImage
     }
 }
 
 const table = 'living_diary_entry'
+const images = 'living_diary_image'
 
 export function createDiaryJournal(ctx: Context) {
     ctx.model.extend(table, {
@@ -30,6 +39,10 @@ export function createDiaryJournal(ctx: Context) {
         memoryCount: 'unsigned',
         memories: { type: 'json', initial: [] }
     }, { primary: 'id', indexes: [['presetId', 'writtenAt'], ['presetId', 'date', 'writtenAt']] })
+    // 参考图跟随预设，已生成的插画只属于写下它的那篇日记。
+    ctx.model.extend(images, {
+        kind: 'string(16)', ownerId: 'string(255)', mime: 'string(32)', data: 'binary'
+    }, { primary: ['kind', 'ownerId'] })
 
     const db = ctx.database
     const publishing = new Set<string>()
@@ -42,6 +55,20 @@ export function createDiaryJournal(ctx: Context) {
                 status: 'unconfirmed', memoryCount: entry.memories.length })
             ctx.emit('livingdiary/journal-change')
             return id
+        },
+
+        async getImage(kind: DiaryImage['kind'], ownerId: string): Promise<Pick<DiaryImage, 'mime' | 'data'> | undefined> {
+            const [image] = await db.get(images, { kind, ownerId }, ['mime', 'data'])
+            return image
+        },
+
+        async saveImage(kind: DiaryImage['kind'], ownerId: string, mime: string, bytes: Uint8Array) {
+            await db.upsert(images, [{ kind, ownerId, mime, data: new Uint8Array(bytes).buffer }])
+            if (kind === 'illustration') ctx.emit('livingdiary/journal-change')
+        },
+
+        async removeReference(presetId: string) {
+            await db.remove(images, { kind: 'reference', ownerId: presetId })
         },
 
         async beginPublication(id: string) {
@@ -85,7 +112,14 @@ export function createDiaryJournal(ctx: Context) {
                     .execute(['id', 'date', 'writtenAt', 'content', 'status', 'memoryCount']),
                 db.eval(table, row => $.count(row.id), filter)
             ])
-            return { entries: entries.map(entry => publishing.has(entry.id) ? { ...entry, status: null } : entry), total }
+            const illustrated = await db.get(images, { kind: 'illustration', ownerId: entries.map(row => row.id) }, ['ownerId'])
+            const ids = new Set(illustrated.map(row => row.ownerId))
+            return {
+                entries: entries.map(entry => ({
+                    ...entry, hasIllustration: ids.has(entry.id), status: publishing.has(entry.id) ? null : entry.status
+                })),
+                total
+            }
         },
 
         async listMemories(presetId: string, id: string): Promise<DiaryMemory[]> {

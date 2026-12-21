@@ -42,6 +42,7 @@ LivingDiary 是 ChatLuna v2 的 QQ 空间插件，npm 包名为 `chatluna-plugin
 ```text
 livingdiary/
 ├── client/          # WebUI 日记本、插件配置与使用指南
+│   ├── images.tsx   # 预设人物参考图和日记插画的读取、上传与预览
 │   ├── page-outline.tsx # 配置页和指南共用的分组目录
 │   └── settings.css # 配置表单分组样式
 ├── src/
@@ -54,8 +55,8 @@ livingdiary/
 │   ├── status.ts    # 日记和空间互动向状态命令提供的报告
 │   ├── qzone/       # 空间登录态与 SDK 客户端；feed-tool.ts 查询列表，feed-media.ts 按编号读媒体，media-file.ts 封装模型文件，gif.ts 生成动画拼图，deletion.ts 删除自身动态，delete-tool.ts 注册删除工具
 │   ├── commands/    # qzone 命令、批量删除确认、动态及分享卡片和状态的展示
-│   ├── daily-digest/ # 日记调度、记忆筛选、模型决策与运行报告
-│   ├── journal/     # 日记和写作素材的持久化、查询及界面数据类型
+│   ├── daily-digest/ # 日记调度、记忆筛选、模型决策与运行报告，illustration.ts 调用原生绘图服务
+│   ├── journal/     # 日记、写作素材和图片的持久化与查询，http.ts 提供图片接口，image.ts 识别图片格式
 │   ├── webui.ts     # 注册日记查询、配置入口和前端资源
 │   ├── auto-interaction/ # 订阅空间更新、判断互动对象、读取媒体并决定点赞、评论或回复
 │   └── publishing/  # 空间发布工具、图片和视频附件读取及发布结果

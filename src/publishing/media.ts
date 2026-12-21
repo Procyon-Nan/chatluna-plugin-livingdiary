@@ -1,13 +1,13 @@
 import type { Context } from 'cordis'
+import type { ChatFileBlock } from '@chatluna/ai'
 import type {} from '@chatluna/storage-files'
 import type { FileRefTable } from '@chatluna/transform'
-import type { PublishImageInput } from 'qzone-sdk'
 
 import { checkMediaSize, downloadMediaBytes, MediaReadError, mediaLabels, type MediaKind } from '../media.js'
 
 const maxBytes = { image: 32 * 1024 * 1024, video: 128 * 1024 * 1024 }
 const defaultNames = { image: 'image.jpg', video: 'video.mp4' }
-type PublishMediaInput = Pick<PublishImageInput, 'data' | 'name'>
+type PublishMediaInput = { data: Buffer; name: string }
 
 export function isMediaRef(reference: string): boolean {
     return /^i[\da-f]{6,64}$/.test(reference)
@@ -26,12 +26,16 @@ function mediaName(pathname: string, kind: MediaKind): string {
 /** 按当前会话附件编号读取原文件，直接地址沿用存储和下载入口。 */
 export async function readPublishMedia(ctx: Context, reference: string, kind: MediaKind, signal?: AbortSignal, files?: FileRefTable): Promise<PublishMediaInput> {
     signal?.throwIfAborted()
-    const label = mediaLabels[kind]
     if (!isMediaRef(reference)) return readMediaAddress(ctx, reference, kind, signal)
+    const label = mediaLabels[kind]
     if (!files) throw new MediaReadError(`${label}编号需要当前聊天会话。`)
     const block = files.resolve(reference)
     if (!block) throw new MediaReadError(`当前会话中未找到该${label}编号，请使用对话中的${label} ref。`)
     if (!block.mediaType.startsWith(`${kind}/`)) throw new MediaReadError(`该附件不是${label}，请选择${label}编号。`)
+    return readMediaBlock(ctx, block, kind, signal)
+}
+
+export async function readMediaBlock(ctx: Context, block: ChatFileBlock, kind: MediaKind, signal?: AbortSignal): Promise<PublishMediaInput> {
     let media: PublishMediaInput
     switch (block.data.type) {
         case 'reference':
@@ -46,8 +50,10 @@ export async function readPublishMedia(ctx: Context, reference: string, kind: Me
             media = { data: Buffer.from(encoded, 'base64'), name: defaultNames[kind] }
             break
         }
-        case 'text':
+        case 'text': {
+            const label = mediaLabels[kind]
             throw new MediaReadError(`该${label}的原文件不可读取，请重新提供${label}。`)
+        }
     }
     signal?.throwIfAborted()
     return block.filename ? { ...media, name: block.filename } : media

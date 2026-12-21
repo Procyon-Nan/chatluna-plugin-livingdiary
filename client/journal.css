@@ -59,6 +59,17 @@
     background-attachment: local;
 }
 .ld-prose p, .ld-notes p { white-space: pre-wrap; overflow-wrap: anywhere }
+.ld-photo {
+    position: relative; display: block; width: fit-content; max-width: 90%; margin: 1.55rem auto 1.15rem;
+    padding: .5rem .5rem .95rem; border: 1px solid #49372218; background: #fffefa;
+    transform: rotate(-1.5deg); box-shadow: 0 2px 4px #4832411c, 0 6px 12px #48324121; cursor: zoom-in;
+}
+.ld-photo::before {
+    content: ''; position: absolute; top: -.5rem; left: 50%; width: min(36%, 5.2rem); height: 1.1rem;
+    transform: translateX(-50%) rotate(4deg); background: #f2d8a5c9;
+}
+.ld-photo img { display: block; max-width: 100%; max-height: min(36vh, 19rem); object-fit: contain }
+.ld-photo:focus-visible { outline: 2px solid var(--rose); outline-offset: 3px }
 .ld-colophon { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem; min-height: 2.25rem; margin-top: .55rem; border-top: 1px solid var(--line); padding-top: .45rem }
 .ld-colophon [data-slot="badge"] { background: light-dark(#f1e4ef, #483b4d); color: light-dark(#74546d, #e1c7da) }
 .ld-colophon [data-variant="destructive"] { background: light-dark(#fae2df, #52363e); color: light-dark(#903e42, #f5c1bf) }

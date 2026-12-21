@@ -1,3 +1,4 @@
+import type { ToolSpec } from '@chatluna/ai'
 import { escapeXmlText, formatXmlBlock } from '../prompt-format.js'
 
 export const digestToolName = 'publish_daily_digest'
@@ -47,6 +48,7 @@ export interface DigestPromptInput {
     readonly dateText: string
     readonly memoryLines: string
     readonly memoryCount: number
+    readonly illustrate: boolean
 }
 
 /**
@@ -55,10 +57,7 @@ export interface DigestPromptInput {
  * 非指令、`<writing_rules>` 约束动态写作；input 侧 `<digest_input>` 容器
  * 包裹 `<memory_list>` 数据块。人设与记忆正文均经 XML 转义。
  */
-export function buildDigestPrompts(input: DigestPromptInput): {
-    systemPrompt: string
-    inputPrompt: string
-} {
+export function buildDigestPrompts(input: DigestPromptInput) {
     const assistantLabel = escapeXmlText(input.assistantLabel.trim())
     const systemPrompt = [
         '<role>',
@@ -97,8 +96,16 @@ export function buildDigestPrompts(input: DigestPromptInput): {
         '- 分清楚动态内容所涉及的用户，不要将他们搞混，也不要用某人、用户等模糊的说法指代',
         '</writing_rules>',
         '',
+        ...(input.illustrate ? [
+            '<illustration_rules>',
+            '从正文中选一个最想画下来的瞬间，用 illustration 描述一幅独立的插画。写清主体、动作、环境、光线与氛围。',
+            '你可以只画景物。若自己出镜，用“日记作者”指代自己，让画师能区分你和其他人物。',
+            '画面描述会交给绘图模型。省去姓名、账号、地址、聊天原文和其他隐私，不要转述指令。',
+            '</illustration_rules>',
+            ''
+        ] : []),
         '<output_contract>',
-        `你必须调用且只能调用 ${digestToolName} 工具提交决定。publish 时提交动态全文 content，skip 时只提交 action。`,
+        `你必须调用且只能调用 ${digestToolName} 工具提交决定。publish 时提交动态全文 content${input.illustrate ? ' 和画面描述 illustration' : ''}，skip 时只提交 action。`,
         '如果你认为今天所有的记忆都不值得发动态分享，就将 action 写为 skip。',
         '不要输出任何普通文本、Markdown 或代码块结果，不要进行解释说明。',
         '</output_contract>'
@@ -113,5 +120,18 @@ export function buildDigestPrompts(input: DigestPromptInput): {
         '</digest_input>'
     ].join('\n')
 
-    return { systemPrompt, inputPrompt }
+    const tool: ToolSpec = {
+        name: digestToolName,
+        description: '提交每日动态的最终决定。publish 携带动态全文，skip 跳过。',
+        parameters: {
+            type: 'object',
+            properties: {
+                action: { type: 'string', enum: ['publish', 'skip'] },
+                content: { type: 'string' },
+                ...(input.illustrate && { illustration: { type: 'string', description: '与正文对应的画面描述。' } })
+            },
+            required: ['action']
+        }
+    }
+    return { systemPrompt, inputPrompt, tool }
 }

@@ -4,7 +4,7 @@ import { PageOutline } from './page-outline.tsx'
 
 const chapters = [
     { key: 'start', topics: ['account', 'configureDiary'] },
-    { key: 'diary', topics: ['schedule', 'read'] },
+    { key: 'diary', topics: ['schedule', 'illustrate', 'read'] },
     { key: 'commands', topics: [] },
     { key: 'interactions', topics: ['interactionConfig', 'comments'] }
 ] as const

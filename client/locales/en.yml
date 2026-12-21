@@ -23,6 +23,9 @@ journal.nextEntry: Next entry that day
 journal.memoryTitle: Reference memories
 journal.mobileContent: Diary content
 journal.noMemories: No reference memories for this entry.
+journal.illustration: Diary illustration
+journal.zoom: Enlarge diary illustration
+journal.imageFailed: Could not load the illustration for this entry.
 status.unconfirmed: Not published to Qzone
 status.published: Published to Qzone
 status.failed: Failed to publish to Qzone
@@ -32,6 +35,17 @@ settings.noSchema: This plugin instance has no settings form.
 settings.save: Save changes
 settings.discard: Discard changes
 settings.saved: Plugin settings saved
+reference.title: Character reference (optional)
+reference.choose: Select a Qzone preset to upload a character reference.
+reference.hint: Each preset can have one PNG, JPEG or WebP image up to 15 MiB. Drawing sends it to @draw to guide the character’s appearance. Replacing it leaves existing illustrations unchanged.
+reference.upload: Upload image
+reference.replace: Replace image
+reference.remove: Remove
+reference.pending: Unsaved
+reference.size: Choose an image up to 15 MiB.
+reference.format: Choose a valid PNG, JPEG or WebP image.
+reference.loadFailed: Could not load the reference image.
+reference.saveFailed: Could not save the reference image. Check that the preset is still available.
 
 guide.openSettings: Open plugin settings
 guide.intro: Connect your Qzone account and write your first diary entry, then learn how to publish posts and let your bot like, comment, and reply.
@@ -40,6 +54,8 @@ guide.start: Getting started
 guide.account.title: Connect a Qzone account
 guide.configureDiary.title: Choose a preset and diary model
 guide.schedule.title: Write on demand or on a schedule
+guide.illustrate.title: Illustrate diary entries
+guide.illustrate: Configure @draw in ChatLuna and turn on enableDiaryIllustration. In Plugin settings, you can enter a style and upload a character reference for the selected Qzone preset. Select Save changes to apply them. You can read the entry while the image is being drawn, then select the picture to enlarge it. If drawing fails, the text is still saved.
 guide.read.title: Read entries and their reference memories
 guide.receipt.title: Did the diary reach Qzone?
 guide.interactionConfig.title: Choose who to interact with

@@ -42,6 +42,7 @@
         "@chatluna/image-preview": "2.0.0-alpha.0",
         "@chatluna/message": "2.0.0-alpha.0",
         "@chatluna/transform": "2.0.0-alpha.0",
+        "image-size": "^2.0.4",
         "qzone-sdk": "^0.6.0",
         "schemastery": "^3.18.0"
     },
@@ -53,6 +54,7 @@
         "@chatluna/preset": "*",
         "@chatluna/prompt": "*",
         "@chatluna/schema": "*",
+        "@chatluna/server": "*",
         "@chatluna/ui-schema-registry": "*",
         "@chatluna/utils": "*",
         "@cordisjs/plugin-database": "^4.2.0",
@@ -68,6 +70,7 @@
     },
     "devDependencies": {
         "@chatluna/character": "*",
+        "@chatluna/draw": "*",
         "@chatluna/permission": "*",
         "@chatluna/runtime-ui": "*",
         "@chatluna/session": "*",

@@ -3,11 +3,13 @@ import { existsSync, watch } from 'node:fs'
 import { Schema } from '@chatluna/schema'
 import type {} from '@chatluna/ui-server'
 import type {} from '@cordisjs/plugin-loader'
+import { registerDiaryImages } from './journal/http.js'
 import type { DiaryJournal } from './journal/repository.js'
 import type {} from './journal/webui.js'
 
 export function registerWebUI(ctx: Context, owner: Context, journal: DiaryJournal, configuredPreset: string) {
     const ui = ctx.chatluna_webui
+    ctx.inject(['server', 'chatluna_server'], scope => registerDiaryImages(scope, journal, ui.config.apiPath))
     const files = { baseUrl: import.meta.url, source: '../client/index.ts', bundle: '../dist/client.js' }
     let entry = ui.addEntry(files)
     // 仅源码工作区提供 yarn dev。等整次构建写完，再通知已打开的 WebUI 换用新文件。

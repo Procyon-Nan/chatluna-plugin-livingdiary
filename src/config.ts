@@ -15,6 +15,8 @@ export interface Config {
     mainModel: string
     subModel: string
     enableDailyDigest: boolean
+    enableDiaryIllustration: boolean
+    diaryIllustrationStyle: string
     publishDiaryToQzone: boolean
     digestTime: string
     digestMemoryLimit: number
@@ -63,7 +65,11 @@ const digest = Schema.object({
     digestTime: Schema.string().pattern(/^([01]\d|2[0-3]):[0-5]\d$/).default('23:50')
         .description('每天开始写日记的时间，按服务器本地时间填写（HH:mm）。'),
     digestMemoryLimit: Schema.number().min(10).max(200).step(1).default(100)
-        .description('写日记时最多参考多少条当天新建的活跃记忆，超出时取最近的。')
+        .description('写日记时最多参考多少条当天新建的活跃记忆，超出时取最近的。'),
+    enableDiaryIllustration: Schema.boolean().default(false)
+        .description('自动绘制日记插画。每篇日记调用一次 @draw，按绘图模型计费。'),
+    diaryIllustrationStyle: Schema.string().role('textarea', { rows: 2 }).default('')
+        .description('插画风格，例如柔和的水彩或铅笔线条。留空时由模型根据日记内容选择。')
 }).description('每日日记')
 
 // 旧配置用监控数 0 关闭回复。表单和运行时按同一分支取默认值，显式开关优先。
