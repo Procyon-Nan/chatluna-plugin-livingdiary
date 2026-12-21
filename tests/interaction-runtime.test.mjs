@@ -11,7 +11,7 @@ const settle = () => new Promise(resolve => setImmediate(resolve))
 const config = Config({ personaPresetId: 'p', subModel: '@small', enableFriendPostLike: true })
 function context(chat) {
     return {
-        logger, chatluna: { chat }, prompt: { environmentOf: async () => ({}) },
+        logger, get: () => undefined, chatluna: { chat }, prompt: { environmentOf: async () => ({}) },
         presets: { get: () => ({ id: 'p', name: '猫' }), blocks: () => [{ zone: 'system', content: '爱看星星' }] }
     }
 }

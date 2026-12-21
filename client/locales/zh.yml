@@ -64,5 +64,5 @@ guide.use.digest: 现在写一篇日记，按当前发布设置处理。
 guide.feedTool: 获授权的用户可查看机器人、好友动态流或指定 QQ 的主页，每页 1–10 条。查看后可以说「看第二张图」「看看视频原片」或「只看封面」。由支持对应输入的对话模型或 @vision 读取所选文件。关闭发布工具后仍可查看。
 guide.tool: 开启 enablePublishTool 后，获授权的用户可以在对话中发送图片和 MP4 视频，再说「把这些发到空间，自己配文字」，机器人会将正文与所选原文件一起发布为一条动态。
 guide.interactions: 空间互动
-guide.interactionConfig: 在「空间人设与模型」中选择空间预设和互动模型。在「空间互动」的 interactionAllowUserIds 中加入互动对象的 QQ 号。白名单默认开启，名单为空时暂停互动。模型可以看到分享卡片的标题、摘要和链接。封面与配图共用看图限额，每次互动最多九张，单张 15 MiB，合计 45 MiB。
+guide.interactionConfig: 在「空间人设与模型」中选择空间预设和互动模型。互动优先使用 LivingMemory 保存的人设卡片，没有卡片或未启用 LivingMemory 时使用完整预设的系统段。在「空间互动」的 interactionAllowUserIds 中加入互动对象的 QQ 号。白名单默认开启，名单为空时暂停互动。模型可以看到分享卡片的标题、摘要和链接。封面与配图共用看图限额，每次互动最多九张，单张 15 MiB，合计 45 MiB。
 guide.comments: 分别用 enableFriendPostLike 和 enableFriendPostComment 允许机器人点赞或评论好友新动态。两项都开启时，模型可以只点赞、只评论、两者都做或跳过。相册上传动态仅参与首次互动。enableCommentReply 控制普通说说的自动回复，默认开启。启动时跳过已有动态和评论。

@@ -47,7 +47,7 @@ livingdiary/
 ├── src/
 │   ├── index.ts     # 按宿主权限服务装配空间命令和对话工具，管理空间客户端、日记与空间互动
 │   ├── config.ts    # 账号、模型、日记与空间互动设置
-│   ├── persona.ts   # 为自动评论与回复渲染空间预设的人设
+│   ├── persona.ts   # 空间互动优先读取 LivingMemory 人设卡片，缺卡时渲染预设系统段
 │   ├── model.ts     # 随后台任务取消单步模型调用
 │   ├── media.ts     # 限制图片和视频读取大小、下载时限和取消
 │   ├── prompt-format.ts # 提示词数据块的 XML 转义

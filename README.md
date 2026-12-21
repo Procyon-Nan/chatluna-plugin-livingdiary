@@ -66,7 +66,7 @@ ChatLuna 分别管理指令和对话工具。例如，`command:qzone.publish` �
 
 ## 自动点赞、评论和回复
 
-在插件配置中选择空间预设（`personaPresetId`）和互动模型（`subModel`）。空间互动可以独立于 LivingMemory 运行。
+在插件配置中选择空间预设（`personaPresetId`）和互动模型（`subModel`）。每次互动优先读取 LivingMemory 为该预设保存的人设卡片。没有卡片或未启用 LivingMemory 时，使用完整预设的系统段，照常渲染模板变量。
 
 在「空间互动」的 `interactionAllowUserIds` 中填写希望机器人互动的 QQ 号。白名单默认开启，名单为空时暂停互动。
 

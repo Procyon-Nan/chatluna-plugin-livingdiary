@@ -12,16 +12,17 @@ import { Config } from '../lib/config.js'
 import { CookieAcquireError } from '../lib/qzone/cookie-source.js'
 import { registerAutoInteraction } from '../lib/auto-interaction/index.js'
 
-test('独立互动渲染 chat 和 character 的系统段，保留角色风格与示例', async t => {
+test('无 LivingMemory 或未保存卡片时渲染完整预设，保留变量、风格与示例', async t => {
     const ctx = new Context()
     t.after(() => ctx.fiber.dispose())
     await ctx.plugin(Prompt)
     ctx.prompt.variable({ name: 'display', mutable: false }, ({ env }) => env.botName)
-    const render = (kind, data) => renderPersona({
-        prompt: ctx.prompt, presets: { blocks: preset => kind.blocks(preset.id, preset.data) }
-    }, { id: 'p', name: '人设 A', kind: kind.id, data }, new Date())
+    const kinds = { chat: chatKind, character: characterKind }
+    ctx.provide('presets', { blocks: preset => kinds[preset.kind].blocks(preset.id, preset.data) })
+    const render = (kind, data) => renderPersona(ctx, { id: 'p', name: '人设 A', kind: kind.id, data })
     const blocks = [{ id: 'p', content: '人设：{display}', enabled: true, zone: 'system', role: 'system' }]
     assert.equal(await render(chatKind, { blocks }), '人设：人设 A')
+    ctx.provide('livingmemory', { presetPersona: { getCard: async () => undefined } })
     const data = { persona: '人设：{display}', style: '悠闲', example: '你好。', context: '当前群聊' }
     const persona = await render(characterKind, data)
     assert.match(persona, /人设：人设 A[\s\S]*悠闲[\s\S]*你好。/)
@@ -48,7 +49,7 @@ test('初次取票失败后延迟重试，其他账号上线不触发重试，�
     assert.equal(watchUpdates.mock.callCount(), 2)
 })
 
-test('使用 ChatLuna 和空间人设对名单内的好友做一次决定，点赞失败后仍能评论', async t => {
+test('使用预设的人设卡片对名单内的好友做一次决定，点赞失败后仍能评论', async t => {
     const start = Date.UTC(2026, 10, 10, 12)
     const ctx = new Context()
     t.after(() => ctx.fiber.dispose())
@@ -58,7 +59,7 @@ test('使用 ChatLuna 和空间人设对名单内的好友做一次决定，点�
     await ctx.plugin(Prompt)
     ctx.provide('presets', {
         get: id => id === 'space' ? { id, name: '观星者', kind: 'chat', status: 'ok' } : undefined,
-        blocks: () => [{ id: 'who', zone: 'system', content: '我喜欢夜空。' }]
+        blocks: assert.fail
     })
 
     const requests = []
@@ -100,6 +101,12 @@ test('使用 ChatLuna 和空间人设对名单内的好友做一次决定，点�
         apply: scope => registerAutoInteraction(scope, config, qzone, reports)
     })
     assert.deepEqual(watch.types, ['friend-post'])
+    ctx.provide('livingmemory', { presetPersona: {
+        async getCard(id) {
+            assert.equal(id, 'space')
+            return { card: '我喜欢夜空。' }
+        }
+    } })
     for (const item of [post('名单外', '300', start), post('今晚看星星', '200', start)]) {
         await watch.onUpdate({ type: 'friend-post', post: item }, '100')
     }

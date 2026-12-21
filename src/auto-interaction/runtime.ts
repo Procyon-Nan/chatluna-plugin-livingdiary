@@ -81,7 +81,7 @@ export function interactionHandler(
         try {
             const preset = ctx.presets.get(presetId)
             if (!preset || preset.status === 'error') return fail('空间预设不可用')
-            const persona = await renderPersona(ctx, preset, new Date())
+            const persona = await renderPersona(ctx, preset)
             if (!persona) return fail('空间预设缺少人设')
             signal.throwIfAborted()
             stage = '模型决策'
